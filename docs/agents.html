@@ -52,6 +52,18 @@
       <p class="scribble-aside">The no-nonsense static reference sheet for coding agents, shell scripts, and humans who want the exact flags.</p>
       <p class="md-p">Flags can appear anywhere on the command line (before or after filenames). Pipe ephemeral reports, block on human-in-the-loop reviews with deterministic JSON, or reuse a running window in under 5ms.</p>
 
+      <h2 class="md-h2" id="skill">Add the agent skill</h2>
+      <p class="md-p">A skill file ships embedded inside the <code>kerf</code> binary so your coding agent knows when and how to open Markdown, stream live output, and run <code>--review</code> gates. Run <code>kerf skill</code> to print the copy matching your installed version.</p>
+
+      <pre class="md-pre"><code># Claude Code (personal skill available in every project)
+mkdir -p ~/.claude/skills/kerf
+kerf skill &gt; ~/.claude/skills/kerf/SKILL.md</code></pre>
+
+      <p class="md-p">For other agents, paste this prompt so the agent installs the skill where its own harness looks for skills (or grab <a href="https://github.com/justintout/kerf/blob/main/skills/kerf/SKILL.md">skills/kerf/SKILL.md</a> on GitHub):</p>
+
+      <pre class="md-pre"><code>Run `kerf skill` and install its output as a skill, or add it to your
+standing instructions, so you can open Markdown and run --review gates with kerf.</code></pre>
+
       <h2 class="md-h2">Human-in-the-loop <code>--review</code></h2>
       <p class="md-p">Pop a rendered plan or spec for approval. Humans click any block to attach line-anchored notes, and <code>kerf</code> emits JSON to stdout (plus optional <code>--review-out</code>) and exits with a deterministic code.</p>
 

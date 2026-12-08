@@ -41,6 +41,7 @@ type Options struct {
 	ShowHelpJSON       bool
 	ShowVersion        bool
 	PrintDefaultConfig bool
+	PrintSkill         bool
 }
 
 // OptionalBool tracks whether a boolean CLI flag was explicitly provided.
@@ -78,6 +79,10 @@ type ExampleSchema struct {
 // Parse parses argv cleanly without mutating global flag.CommandLine.
 func Parse(args []string, errOut io.Writer) (Options, error) {
 	var opts Options
+	if len(args) == 1 && args[0] == "skill" {
+		opts.PrintSkill = true
+		return opts, nil
+	}
 	fs := flag.NewFlagSet("kerf", flag.ContinueOnError)
 	if errOut != nil {
 		fs.SetOutput(errOut)
@@ -225,7 +230,7 @@ func BuildSchema() Schema {
 		Name:        "kerf",
 		Version:     Version,
 		Description: "Instant, GPU-accelerated, OS-agnostic Markdown viewer built in Go (Gio). Designed for humans and AI agents.",
-		Usage:       "kerf [flags] [file.md | directory | - ...]",
+		Usage:       "kerf [flags] [file.md | directory | - ...]  |  kerf skill",
 		Positionals: "Zero or more markdown files, directories (auto-indexed in file drawer), or '-' to read markdown from stdin.",
 		Flags: []FlagSchema{
 			{Name: "--mode", Type: "enum", Default: "styled", Values: []string{"styled", "raw", "split"}, Description: "Initial document rendering mode"},
@@ -261,6 +266,7 @@ func BuildSchema() Schema {
 			{Command: "kerf plan.md --review --review-out=/tmp/review.json", Purpose: "Human-in-the-loop agent review returning structured JSON decision + inline line-anchored comments"},
 			{Command: "kerf plan.md --watch --mode=split --anchor=#architecture", Purpose: "Live-watch a file being edited by an agent in split view"},
 			{Command: "kerf summary.md --reuse --topmost --width=760 --height=620", Purpose: "Pop into an existing window in <5ms or launch a compact floating window"},
+			{Command: "kerf skill", Purpose: "Print the bundled SKILL.md for coding agents"},
 		},
 	}
 }

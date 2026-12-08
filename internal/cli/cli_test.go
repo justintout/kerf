@@ -105,3 +105,22 @@ func TestInterspersedFlagsAfterPositional(t *testing.T) {
 		t.Fatalf("interspersed flags not parsed: %+v", opts)
 	}
 }
+
+func TestSkillCommand(t *testing.T) {
+	var errBuf bytes.Buffer
+	opts, err := Parse([]string{"skill"}, &errBuf)
+	if err != nil {
+		t.Fatalf("Parse skill failed: %v", err)
+	}
+	if !opts.PrintSkill || len(opts.Inputs) != 0 {
+		t.Fatalf("expected PrintSkill with no inputs, got %+v", opts)
+	}
+
+	fileOpts, err := Parse([]string{"./skill"}, &errBuf)
+	if err != nil {
+		t.Fatalf("Parse ./skill failed: %v", err)
+	}
+	if fileOpts.PrintSkill || len(fileOpts.Inputs) != 1 || fileOpts.Inputs[0] != "./skill" {
+		t.Fatalf("expected ./skill to be treated as path, got %+v", fileOpts)
+	}
+}

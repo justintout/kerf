@@ -14,6 +14,7 @@ import (
 	"github.com/justintout/kerf/internal/doc"
 	"github.com/justintout/kerf/internal/ipc"
 	"github.com/justintout/kerf/internal/ui"
+	"github.com/justintout/kerf/skills"
 )
 
 func main() {
@@ -40,6 +41,10 @@ func main() {
 	}
 	if opts.PrintDefaultConfig {
 		fmt.Print(config.Default().MarshalTOML())
+		return
+	}
+	if opts.PrintSkill {
+		fmt.Print(skills.Kerf)
 		return
 	}
 

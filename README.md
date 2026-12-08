@@ -39,8 +39,9 @@ kerf plan.md --watch --mode=split --anchor=#architecture
 # Reuse an existing window in <5ms, or launch a compact always-on-top popup
 kerf summary.md --reuse --topmost --width=760 --height=620
 
-# Machine-readable CLI manifest for AI agents
+# Machine-readable CLI manifest & bundled agent skill
 kerf --help-json
+kerf skill > ~/.claude/skills/kerf/SKILL.md
 
 # Generate starter config.toml
 kerf --print-default-config > ~/.config/kerf/config.toml

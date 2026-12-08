@@ -246,6 +246,9 @@ Don't wait for EOF. Pipe an LLM straight into \`kerf - --follow\` and watch Fram
 # Pop a review gate from any script or coding agent
 kerf plan.md --review --review-out review.json
 
+# Print the bundled agent skill (install into ~/.claude/skills/kerf/SKILL.md)
+kerf skill
+
 # Or let agents discover every flag as JSON
 kerf --help-json
 \`\`\`
