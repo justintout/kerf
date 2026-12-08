@@ -119,6 +119,7 @@ jobs:
             -ldflags="-s -w -X github.com/justintout/kerf/internal/cli.Version=${VERSION}" \
             -o stage-full/kerf ./cmd/kerf
           cp packaging/linux/kerf.desktop README.md LICENSE stage-full/
+          if [ -f packaging/icon.png ]; then cp packaging/icon.png stage-full/kerf.png; fi
           tar -C stage-full -czf "artifacts/kerf-${VERSION}-linux-amd64.tar.gz" .
           cp "artifacts/kerf-${VERSION}-linux-amd64.tar.gz" "artifacts/kerf-linux-amd64.tar.gz"
 
@@ -126,6 +127,7 @@ jobs:
             -ldflags="-s -w -X github.com/justintout/kerf/internal/cli.Version=${VERSION}" \
             -o stage-wayland/kerf ./cmd/kerf
           cp packaging/linux/kerf.desktop README.md LICENSE stage-wayland/
+          if [ -f packaging/icon.png ]; then cp packaging/icon.png stage-wayland/kerf.png; fi
           tar -C stage-wayland -czf "artifacts/kerf-${VERSION}-linux-amd64-wayland.tar.gz" .
 
       - uses: actions/upload-artifact@v4
@@ -165,6 +167,17 @@ jobs:
 
           sed -e "s/__VERSION__/${VERSION}/g" -e "s/__BUILD__/${BUILD_NUMBER}/g" \
             packaging/macos/Info.plist > dist/Kerf.app/Contents/Info.plist
+
+          if [ -f packaging/icon.png ]; then
+            ICONSET="dist/AppIcon.iconset"
+            mkdir -p "$ICONSET"
+            for sz in 16 32 128 256 512; do
+              sips -z "$sz" "$sz" packaging/icon.png --out "$ICONSET/icon_${sz}x${sz}.png" >/dev/null
+              sz2=$((sz * 2))
+              sips -z "$sz2" "$sz2" packaging/icon.png --out "$ICONSET/icon_${sz}x${sz}@2x.png" >/dev/null
+            done
+            iconutil -c icns "$ICONSET" -o dist/Kerf.app/Contents/Resources/AppIcon.icns
+          fi
 
       - name: Sign & notarize app and DMG
         env:
@@ -268,6 +281,11 @@ jobs:
           $env:GOOS = "windows"
 
           go vet ./...
+
+          if (Test-Path packaging/icon.png) {
+            go run github.com/tc-hib/go-winres@v0.3.3 simply --icon packaging/icon.png --out cmd/kerf/rsrc --arch amd64
+            go run github.com/tc-hib/go-winres@v0.3.3 simply --icon packaging/icon.png --out cmd/kerf/rsrc --arch arm64
+          }
 
           $env:GOARCH = "amd64"
           go build -trimpath -ldflags="-s -w -H windowsgui -X github.com/justintout/kerf/internal/cli.Version=$env:VERSION" `

@@ -18,20 +18,22 @@ type FontSet struct {
 	MonoFace font.Typeface
 }
 
-// NewFontSet initializes embedded fonts instantly and optionally overlays custom user TTF/OTF fonts.
+// NewFontSet initializes embedded fonts instantly and optionally overlays custom
+// user fonts configured via body_font / mono_font (family name) or
+// body_font_path / mono_font_path (file, directory, or glob, with ~ expansion).
 func NewFontSet(typo config.Typography) *FontSet {
 	collection := append([]text.FontFace(nil), gofont.Collection()...)
 	bodyFace := font.Typeface("Go")
 	monoFace := font.Typeface("Go Mono")
 
-	if typo.BodyFontPath != "" {
-		if faces, err := loadFontFile(typo.BodyFontPath, "CustomBody"); err == nil && len(faces) > 0 {
+	if paths := config.ResolveFontFiles(typo.BodyFontPath, typo.BodyFont); len(paths) > 0 {
+		if faces := loadFontFiles(paths, "CustomBody"); len(faces) > 0 {
 			collection = append(faces, collection...)
 			bodyFace = "CustomBody"
 		}
 	}
-	if typo.MonoFontPath != "" {
-		if faces, err := loadFontFile(typo.MonoFontPath, "CustomMono"); err == nil && len(faces) > 0 {
+	if paths := config.ResolveFontFiles(typo.MonoFontPath, typo.MonoFont); len(paths) > 0 {
+		if faces := loadFontFiles(paths, "CustomMono"); len(faces) > 0 {
 			collection = append(faces, collection...)
 			monoFace = "CustomMono"
 		}
@@ -43,6 +45,16 @@ func NewFontSet(typo config.Typography) *FontSet {
 		BodyFace: bodyFace,
 		MonoFace: monoFace,
 	}
+}
+
+func loadFontFiles(paths []string, typeface font.Typeface) []text.FontFace {
+	var all []text.FontFace
+	for _, p := range paths {
+		if faces, err := loadFontFile(p, typeface); err == nil && len(faces) > 0 {
+			all = append(all, faces...)
+		}
+	}
+	return all
 }
 
 func loadFontFile(path string, typeface font.Typeface) ([]text.FontFace, error) {

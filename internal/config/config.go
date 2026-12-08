@@ -42,8 +42,10 @@ type Config struct {
 
 // Typography controls fonts, sizing, and prose rhythm.
 type Typography struct {
-	BodyFontPath  string  `toml:"body_font_path"`  // Optional custom TTF/OTF path
-	MonoFontPath  string  `toml:"mono_font_path"`  // Optional custom monospace TTF/OTF path
+	BodyFont      string  `toml:"body_font"`       // Optional font family name (e.g. "Inter")
+	MonoFont      string  `toml:"mono_font"`       // Optional monospace family name (e.g. "Fira Code")
+	BodyFontPath  string  `toml:"body_font_path"`  // Optional TTF/OTF/TTC file, directory, or glob (supports ~)
+	MonoFontPath  string  `toml:"mono_font_path"`  // Optional monospace TTF/OTF/TTC file, directory, or glob (supports ~)
 	FontSize      float32 `toml:"font_size"`       // Base body size in sp (default 15)
 	CodeFontSize  float32 `toml:"code_font_size"`  // Monospace size in sp (default 13.5)
 	LineHeight    float32 `toml:"line_height"`     // Line height multiplier (default 1.55)

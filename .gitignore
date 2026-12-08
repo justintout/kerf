@@ -3,3 +3,4 @@
 /kerf.exe
 *.out
 .DS_Store
+cmd/kerf/rsrc_windows_*.syso

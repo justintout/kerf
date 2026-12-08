@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>kerf — Instant GPU Markdown Viewer</title>
+  <meta name="description" content="A Markdown viewer that opens before your finger leaves the Enter key. Go + Gio, native GPU Mermaid, live streaming, and --review mode for coding agents.">
+  <link rel="canonical" href="https://kerf.justintout.com/">
+  <meta name="theme-color" content="#101216" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#faf9f6" media="(prefers-color-scheme: light)">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="kerf">
+  <meta property="og:title" content="kerf — Instant GPU Markdown Viewer">
+  <meta property="og:description" content="Opens before your finger leaves the Enter key. Try the interactive Split-view web playground right on the page.">
+  <meta property="og:url" content="https://kerf.justintout.com/">
+  <meta property="og:image" content="https://kerf.justintout.com/assets/icon.png">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="icon" type="image/png" href="assets/icon.png">
+  <link rel="apple-touch-icon" href="assets/icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="assets/site.css">
+  <script src="assets/site.js"></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "kerf",
+    "description": "Instant, GPU-accelerated, OS-agnostic Markdown viewer built in Go and Gio for humans and AI agents.",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "macOS, Windows, Linux",
+    "url": "https://kerf.justintout.com/",
+    "downloadUrl": "https://github.com/justintout/kerf/releases/latest",
+    "image": "https://kerf.justintout.com/assets/icon.png",
+    "license": "https://github.com/justintout/kerf/blob/main/LICENSE",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  }
+  </script>
+</head>
+<body class="workbench-body">
+  <div class="desk-stage">
+    <!-- Workshop cutting-mat ruler bar -->
+    <div class="desk-topbar">
+      <div class="desk-topbar-left">
+        <span class="mat-stamp">CUTTING MAT · KERF WIDTH 0.038s</span>
+        <span class="hide-sm">press <kbd data-mod-k>Ctrl+K</kbd> · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> · <kbd>t</kbd> · <kbd>z</kbd> · or close the window</span>
+      </div>
+      <div class="desk-topbar-right">
+        <div class="os-switch hide-sm" role="group" aria-label="Preview OS window style" title="Switch window chrome between Windows, macOS, and Linux">
+          <button type="button" data-os-choice="windows" aria-pressed="false">Win</button>
+          <button type="button" data-os-choice="macos" aria-pressed="false">Mac</button>
+          <button type="button" data-os-choice="linux" aria-pressed="false">Linux</button>
+        </div>
+        <a class="desk-link-btn hide-sm" href="agents.html">agents.html</a>
+        <a class="desk-link-btn" href="https://github.com/justintout/kerf" target="_blank" rel="noopener">GitHub</a>
+        <a class="desk-dl-pill" data-os-download href="https://github.com/justintout/kerf/releases/latest">
+          <span data-os-label>Download kerf</span>
+        </a>
+      </div>
+    </div>
+
+    <!-- Revealed behind the window when you click the red close dot! -->
+    <div class="desktop-icons" aria-label="Workshop desktop icons">
+      <div class="desktop-note">You closed kerf! Pick a Markdown viewer to reopen your files:</div>
+      <div class="icon-row">
+        <button class="desk-app-icon" type="button" data-reopen-kerf>
+          <img src="assets/icon.png" alt="kerf app icon">
+          <span data-kerf-bin>kerf</span>
+          <small>~38ms · 0 WebViews</small>
+        </button>
+        <button class="desk-app-icon" type="button" data-open-electron-gag>
+          <div class="fake-electron-glyph" aria-hidden="true">e⁻</div>
+          <span data-elec-bin>electron-md</span>
+          <small>~950ms · 512MB RAM</small>
+        </button>
+      </div>
+    </div>
+
+    <!-- THE INTERACTIVE KERF WINDOW -->
+    <main class="app-shell" data-app-shell data-chrome="full">
+      <button class="zen-exit-chip" type="button" data-exit-zen>Zen mode · press <kbd>z</kbd> or click</button>
+
+      <!-- Tight Top Bar (adapts natively to Windows 11, macOS, or Linux GNOME!) -->
+      <header class="top-bar">
+        <div class="traffic-lights" aria-label="macOS window controls">
+          <button class="tl close" type="button" data-tl-close title="Close window (reveals the carpenter's desk!)"></button>
+          <button class="tl min" type="button" data-tl-min title="Minimize to desk"></button>
+          <button class="tl max" type="button" data-tl-max title="Cycle chrome density (z)"></button>
+        </div>
+
+        <img class="win-brand-icon" src="assets/icon.png" alt="" width="18" height="18">
+        <button class="chrome-btn" type="button" data-toggle-files title="Toggle File Drawer (f)">☰ Files</button>
+        <div class="tab-strip" data-tab-strip role="tablist" aria-label="Open Markdown files"></div>
+
+        <div class="top-right">
+          <div class="mode-seg" role="group" aria-label="View mode">
+            <button type="button" data-mode-btn="styled" class="active" title="Styled view (1)">1 Styled</button>
+            <button type="button" data-mode-btn="raw" title="Raw Markdown editor (2)">2 Raw</button>
+            <button type="button" data-mode-btn="split" title="Live Split view (3)">3 Split</button>
+          </div>
+          <button class="chrome-btn" type="button" data-toggle-review title="Toggle --review human-in-the-loop mode">--review</button>
+          <button class="chrome-btn hide-sm" type="button" data-toggle-search title="Search in document (/)">/</button>
+          <button class="chrome-btn hide-sm" type="button" data-toggle-outline title="Toggle TOC outline (o)">TOC</button>
+          <button class="chrome-btn" type="button" data-toggle-theme title="Theme picker (t)">Theme</button>
+          <button class="chrome-btn" type="button" data-open-palette title="Command Palette"><span data-mod-k>Ctrl+K</span></button>
+        </div>
+
+        <!-- Windows 11 native caption buttons -->
+        <div class="win-caption-btns" aria-label="Windows window controls">
+          <button class="win-cap" type="button" data-tl-min title="Minimize to desk">
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><line x1="0" y1="5" x2="10" y2="5" stroke="currentColor" stroke-width="1"/></svg>
+          </button>
+          <button class="win-cap" type="button" data-tl-max title="Cycle chrome density (z)">
+            <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><rect x="0.5" y="0.5" width="9" height="9" stroke="currentColor" stroke-width="1"/></svg>
+          </button>
+          <button class="win-cap close" type="button" data-tl-close title="Close window (reveals the carpenter's desk!)">
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1L9 9M9 1L1 9" stroke="currentColor" stroke-width="1.15"/></svg>
+          </button>
+        </div>
+
+        <!-- Linux GNOME / Adwaita circular caption buttons -->
+        <div class="linux-caption-btns" aria-label="Linux window controls">
+          <button class="lin-cap" type="button" data-tl-min title="Minimize to desk">
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><line x1="1" y1="7" x2="9" y2="7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          </button>
+          <button class="lin-cap" type="button" data-tl-max title="Cycle chrome density (z)">
+            <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><rect x="1.5" y="1.5" width="7" height="7" rx="1" stroke="currentColor" stroke-width="1.3"/></svg>
+          </button>
+          <button class="lin-cap close" type="button" data-tl-close title="Close window (reveals the carpenter's desk!)">
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2L8 8M8 2L2 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Theme Swatch Popover -->
+      <div class="theme-popover" data-theme-popover role="menu" aria-label="Choose a kerf theme"></div>
+
+      <!-- Review Mode Banner -->
+      <div class="review-banner">
+        <div class="review-banner-left">
+          <span class="review-pill">--review</span>
+          <span>Hover any block and click <code>+ note</code> to attach line-anchored feedback.</span>
+          <code data-review-count>0 notes</code>
+        </div>
+        <div class="review-actions">
+          <button class="rbtn changes" type="button" data-review-changes>Request Changes (10)</button>
+          <button class="rbtn approve" type="button" data-review-approve>Approve (0) ✓</button>
+          <button class="rbtn ghost" type="button" data-review-exit title="Exit review mode">✕</button>
+        </div>
+      </div>
+
+      <!-- In-Doc Search Strip -->
+      <div class="search-strip" data-search-strip>
+        <span style="font-family:var(--font-mono);color:var(--accent)">/</span>
+        <input type="text" data-search-input placeholder="Find in document...">
+        <button class="chrome-btn" type="button" data-close-search>Esc</button>
+      </div>
+
+      <!-- Body: File Drawer + Styled/Split/Raw Workspace + TOC Outline -->
+      <div class="app-body">
+        <aside class="file-drawer" aria-label="Workspace files">
+          <div class="drawer-heading">
+            <span>kerf-website/</span>
+            <span>6 .md</span>
+          </div>
+          <div data-file-list></div>
+          <div class="drawer-footer-note">
+            Every tab here is real editable Markdown. Hit <strong>3</strong> and mess with it!
+          </div>
+        </aside>
+
+        <section class="workspace" data-workspace data-mode="styled" aria-label="Markdown document">
+          <div class="pane-styled">
+            <article class="prose-col" data-prose-col></article>
+          </div>
+          <div class="kerf-splitter" data-splitter title="Drag the kerf!"></div>
+          <div class="pane-raw">
+            <div class="raw-bar">
+              <span data-raw-meta>README.md · live editable</span>
+              <span>type Markdown or ```mermaid```!</span>
+            </div>
+            <textarea class="raw-editor" data-raw-editor spellcheck="false" aria-label="Live Raw Markdown editor"></textarea>
+          </div>
+        </section>
+
+        <aside class="outline-drawer" aria-label="Table of contents">
+          <div class="drawer-heading">
+            <span>Outline</span>
+            <kbd>o</kbd>
+          </div>
+          <div data-outline-list></div>
+        </aside>
+      </div>
+
+      <!-- Bottom Status Bar -->
+      <footer class="status-bar">
+        <div class="status-left">
+          <span><span class="status-dot"></span><span data-status-file>README.md</span></span>
+          <span data-status-mode>styled</span>
+          <span class="hide-sm">MIT · by <a href="https://justintout.com" style="color:inherit">Justin Tout</a></span>
+        </div>
+        <div class="status-right">
+          <span data-status-theme>obsidian-ink</span>
+          <span data-latest-version>Go + Gio</span>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- ⌘K Command Palette Modal -->
+  <div class="modal-backdrop" data-palette-modal role="dialog" aria-modal="true" aria-label="Command Palette">
+    <div class="modal-box">
+      <div class="palette-in">
+        <span style="font-family:var(--font-mono);color:var(--accent);font-weight:700">&gt;</span>
+        <input type="text" placeholder="Jump to file, switch theme, toggle Split, or cause chaos...">
+        <kbd>Esc</kbd>
+      </div>
+      <ul class="palette-list" role="listbox"></ul>
+    </div>
+  </div>
+
+  <!-- Review Decision JSON Receipt Modal -->
+  <div class="modal-backdrop" data-review-modal role="dialog" aria-modal="true" aria-label="Review JSON output">
+    <div class="modal-box">
+      <div class="widget-head">
+        <span>kerf --review stdout payload</span>
+        <strong data-review-modal-title>exit 0 · approved</strong>
+      </div>
+      <div class="modal-body">
+        <p style="margin:0 0 10px;font-size:0.86rem;color:var(--fg-muted)">Your coding agent receives this exact JSON on stdout (and <code>--review-out</code>) plus the exit code:</p>
+        <pre class="md-pre" style="margin:0 0 14px"><code data-review-modal-json></code></pre>
+        <div style="display:flex;justify-content:flex-end">
+          <button class="btn primary" type="button" data-close-review-modal>Back to workbench</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Fake Electron Boot Gag Modal -->
+  <div class="modal-backdrop" data-electron-modal role="dialog" aria-modal="true" aria-label="Fake Electron viewer loading">
+    <div class="modal-box">
+      <div class="widget-head">
+        <span>electron-md (Not Responding)</span>
+        <span>PID 48219 · 612 MB</span>
+      </div>
+      <div class="modal-body">
+        <p style="margin:0 0 4px;font-weight:650;color:var(--fg-heading)">Launching Chromium to read a 3 KB text file...</p>
+        <div class="fake-progress"><div class="fake-progress-bar" data-elec-bar></div></div>
+        <p data-elec-msg style="margin:0 0 14px;font:500 0.8rem/1.4 var(--font-mono);color:var(--fg-muted)">Spawning 4 Chromium renderer processes...</p>
+        <div style="display:flex;justify-content:flex-end">
+          <button class="btn primary" type="button" data-close-electron-gag>Okay fine, just open kerf (38ms)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

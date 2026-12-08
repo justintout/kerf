@@ -3,6 +3,7 @@ Type=Application
 Name=Kerf
 GenericName=Markdown Viewer
 Comment=Instant GPU-accelerated Markdown viewer
+Icon=kerf
 Exec=kerf %F
 Terminal=false
 Categories=Utility;TextTools;Documentation;

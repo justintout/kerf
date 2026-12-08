@@ -104,8 +104,11 @@ accent = "#7aa2f7"
 bg = "#161822"
 
 [typography]
-# body_font_path = "/path/to/Inter.ttf"
-# mono_font_path = "/path/to/JetBrainsMono.ttf"
+# body_font = "Inter"
+# mono_font = "Fira Code"
+# Or point directly at a .ttf/.otf file, folder, or glob (supports ~):
+# body_font_path = "~/Fonts/Inter/"
+# mono_font_path = "~/Fonts/FiraCode-*.ttf"
 font_size = 15
 code_font_size = 13.5
 line_height = 1.55
