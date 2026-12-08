@@ -94,6 +94,14 @@ func (b *irBuilder) allocID() int {
 }
 
 func (b *irBuilder) nodeRange(n ast.Node) SourceRange {
+	r := b.rawNodeRange(n)
+	if r.Start < 0 {
+		return SourceRange{Start: 0, End: 0}
+	}
+	return r
+}
+
+func (b *irBuilder) rawNodeRange(n ast.Node) SourceRange {
 	minStart := -1
 	maxEnd := -1
 	if n.Type() == ast.TypeBlock {
@@ -107,18 +115,23 @@ func (b *irBuilder) nodeRange(n ast.Node) SourceRange {
 				maxEnd = seg.Stop
 			}
 		}
+	} else if t, ok := n.(*ast.Text); ok {
+		seg := t.Segment
+		if minStart < 0 || seg.Start < minStart {
+			minStart = seg.Start
+		}
+		if seg.Stop > maxEnd {
+			maxEnd = seg.Stop
+		}
 	}
 	for ch := n.FirstChild(); ch != nil; ch = ch.NextSibling() {
-		r := b.nodeRange(ch)
+		r := b.rawNodeRange(ch)
 		if r.Start >= 0 && (minStart < 0 || r.Start < minStart) {
 			minStart = r.Start
 		}
 		if r.End > maxEnd {
 			maxEnd = r.End
 		}
-	}
-	if minStart < 0 {
-		return SourceRange{Start: 0, End: 0}
 	}
 	return SourceRange{Start: minStart, End: maxEnd}
 }

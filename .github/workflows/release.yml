@@ -136,7 +136,7 @@ jobs:
   build-macos:
     name: macOS (Universal .app + .dmg)
     needs: guard
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v5
@@ -277,8 +277,17 @@ jobs:
           go build -trimpath -ldflags="-s -w -H windowsgui -X github.com/justintout/kerf/internal/cli.Version=$env:VERSION" `
             -o dist/arm64/kerf.exe ./cmd/kerf
 
+      - name: Check Azure signing config
+        id: azure-sign
+        shell: pwsh
+        env:
+          AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+        run: |
+          $enabled = if ($env:AZURE_SIGNING_ACCOUNT) { "true" } else { "false" }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "enabled=$enabled"
+
       - name: Sign Windows binaries via Azure Artifact Signing (optional)
-        if: ${{ secrets.AZURE_SIGNING_ACCOUNT != '' }}
+        if: steps.azure-sign.outputs.enabled == 'true'
         uses: azure/trusted-signing-action@v0.5.0
         with:
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}

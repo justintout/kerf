@@ -40,7 +40,7 @@ jobs:
 
   build-macos:
     name: Build macOS (arm64 + Cocoa NSMenu)
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5

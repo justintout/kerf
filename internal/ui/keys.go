@@ -8,6 +8,73 @@ import (
 )
 
 func (a *App) handleKeys(gtx layout.Context) {
+	// When a text editor (Command Palette, Search bar, or inline Review comment editor)
+	// is active, only intercept Escape (and Up/Down for Palette) so typing letters and
+	// pressing Enter are delivered cleanly to the focused widget.Editor!
+	if a.review != nil && a.review.editingBlock >= 0 {
+		for {
+			ev, ok := gtx.Event(key.Filter{Name: key.NameEscape})
+			if !ok {
+				break
+			}
+			if ke, ok := ev.(key.Event); ok && ke.State == key.Press {
+				a.review.editingBlock = -1
+			}
+		}
+		return
+	}
+	if a.paletteOpen {
+		for {
+			ev, ok := gtx.Event(
+				key.Filter{Name: key.NameEscape},
+				key.Filter{Name: key.NameUpArrow},
+				key.Filter{Name: key.NameDownArrow},
+			)
+			if !ok {
+				break
+			}
+			ke, ok := ev.(key.Event)
+			if !ok || ke.State != key.Press {
+				continue
+			}
+			switch ke.Name {
+			case key.NameEscape:
+				a.closePalette()
+			case key.NameUpArrow:
+				if a.paletteIdx > 0 {
+					a.paletteIdx--
+				}
+			case key.NameDownArrow:
+				items := a.buildPaletteItems(a.paletteInput.Text())
+				if a.paletteIdx+1 < len(items) {
+					a.paletteIdx++
+				}
+			}
+		}
+		return
+	}
+	if a.searchOpen {
+		for {
+			ev, ok := gtx.Event(
+				key.Filter{Name: key.NameEscape},
+				key.Filter{Name: "K", Required: key.ModShortcut},
+			)
+			if !ok {
+				break
+			}
+			ke, ok := ev.(key.Event)
+			if !ok || ke.State != key.Press {
+				continue
+			}
+			if ke.Name == key.NameEscape {
+				a.closeSearch()
+			} else if ke.Modifiers.Contain(key.ModShortcut) && ke.Name == "K" {
+				a.openPalette()
+			}
+		}
+		return
+	}
+
 	for {
 		ev, ok := gtx.Event(
 			key.Filter{Name: key.NameEscape},
