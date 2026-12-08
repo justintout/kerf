@@ -27,7 +27,7 @@ Configure these **5 GitHub Repository Secrets** (*Settings → Secrets and varia
 | `ASC_ISSUER_ID` | App Store Connect Issuer UUID |
 | `ASC_KEY_P8` | Raw contents of your `AuthKey_XXXX.p8` file |
 
-> The workflow automatically discovers the `Developer ID Application:` identity from the imported `.p12`, installs Apple's `DeveloperIDCA` and `DeveloperIDG2CA` intermediate certificates into a throwaway keychain, notarizes via `xcrun notarytool`, staples the DMG, and deletes the keychain on exit (`if: always()`). If `MACOS_CERT_P12_BASE64` is unset, it falls back cleanly to ad-hoc signing.
+> The workflow requires all five secrets, discovers the `Developer ID Application:` identity from the imported `.p12`, installs Apple's `DeveloperIDCA` and `DeveloperIDG2CA` intermediate certificates into a throwaway keychain, notarizes and staples both `Kerf.app` and `Kerf.dmg` via `xcrun notarytool`, and deletes the keychain on exit (`if: always()`).
 
 ---
 

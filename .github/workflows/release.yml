@@ -188,62 +188,64 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
+          for name in MACOS_CERT_P12_BASE64 MACOS_CERT_PASSWORD ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+            test -n "${!name}" || { echo "::error::The $name secret is not set. See docs/RELEASING.md."; exit 1; }
+          done
+
           DMG_STAGE="dist/dmg-stage"
           DMG_OUT="artifacts/Kerf-${VERSION}.dmg"
           mkdir -p "$DMG_STAGE"
 
-          if [ -n "${MACOS_CERT_P12_BASE64}" ] && [ -n "${MACOS_CERT_PASSWORD}" ]; then
-            KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
-            echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
-            keychain_password="$(uuidgen)"
-            security create-keychain -p "$keychain_password" "$KEYCHAIN"
-            security set-keychain-settings -lut 21600 "$KEYCHAIN"
-            security unlock-keychain -p "$keychain_password" "$KEYCHAIN"
-            security list-keychains -d user -s "$KEYCHAIN"
-            security default-keychain -s "$KEYCHAIN"
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+          keychain_password="$(uuidgen)"
+          security create-keychain -p "$keychain_password" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$keychain_password" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN"
+          security default-keychain -s "$KEYCHAIN"
 
-            printf '%s' "$MACOS_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
-            security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
-            rm "$RUNNER_TEMP/cert.p12"
+          printf '%s' "$MACOS_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/cert.p12"
 
-            for ca in DeveloperIDCA DeveloperIDG2CA; do
-              curl -fsSL "https://www.apple.com/certificateauthority/$ca.cer" -o "$RUNNER_TEMP/$ca.cer"
-              security import "$RUNNER_TEMP/$ca.cer" -k "$KEYCHAIN"
-            done
-            security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$KEYCHAIN" > /dev/null
+          for ca in DeveloperIDCA DeveloperIDG2CA; do
+            curl -fsSL "https://www.apple.com/certificateauthority/$ca.cer" -o "$RUNNER_TEMP/$ca.cer"
+            security import "$RUNNER_TEMP/$ca.cer" -k "$KEYCHAIN"
+          done
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$KEYCHAIN" > /dev/null
 
-            IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" | awk -F'"' '/Developer ID Application:/ {print $2; exit}')"
-            if [ -z "$IDENTITY" ]; then
-              echo "::error::No 'Developer ID Application' identity found in imported certificate."
-              exit 1
-            fi
-
-            codesign --deep --force --options runtime --timestamp --sign "$IDENTITY" dist/Kerf.app
-            codesign --verify --deep --strict --verbose=2 dist/Kerf.app
-
-            cp -R dist/Kerf.app "$DMG_STAGE/"
-            ln -s /Applications "$DMG_STAGE/Applications"
-            hdiutil create -volname "Kerf" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_OUT"
-            codesign --force --timestamp --sign "$IDENTITY" "$DMG_OUT"
-
-            if [ -n "${ASC_KEY_ID}" ] && [ -n "${ASC_ISSUER_ID}" ] && [ -n "${ASC_KEY_P8}" ]; then
-              printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
-              xcrun notarytool store-credentials kerf-notary \
-                --key "$RUNNER_TEMP/AuthKey.p8" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" \
-                --keychain "$KEYCHAIN"
-              rm "$RUNNER_TEMP/AuthKey.p8"
-
-              xcrun notarytool submit "$DMG_OUT" --keychain-profile kerf-notary --keychain "$KEYCHAIN" --wait
-              xcrun stapler staple "$DMG_OUT"
-              xcrun stapler validate "$DMG_OUT"
-            fi
-          else
-            echo "::warning::MACOS_CERT_P12_BASE64 not set — ad-hoc signing Kerf.app."
-            codesign --force --deep --sign - dist/Kerf.app
-            cp -R dist/Kerf.app "$DMG_STAGE/"
-            ln -s /Applications "$DMG_STAGE/Applications"
-            hdiutil create -volname "Kerf" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_OUT"
+          # Let awk drain stdin instead of exiting early, so pipefail does not fail on SIGPIPE.
+          IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" | awk -F'"' '!found && /Developer ID Application:/ { print $2; found = 1 }')"
+          if [ -z "$IDENTITY" ]; then
+            echo "::error::No 'Developer ID Application' identity found in imported certificate."
+            exit 1
           fi
+
+          printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+          xcrun notarytool store-credentials kerf-notary \
+            --key "$RUNNER_TEMP/AuthKey.p8" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" \
+            --keychain "$KEYCHAIN"
+          rm "$RUNNER_TEMP/AuthKey.p8"
+
+          codesign --force --options runtime --timestamp --sign "$IDENTITY" dist/Kerf.app
+          codesign --verify --strict --verbose=2 dist/Kerf.app
+
+          ditto -c -k --sequesterRsrc --keepParent dist/Kerf.app "$RUNNER_TEMP/Kerf.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/Kerf.zip" --keychain-profile kerf-notary --keychain "$KEYCHAIN" --wait
+          rm "$RUNNER_TEMP/Kerf.zip"
+          xcrun stapler staple dist/Kerf.app
+          xcrun stapler validate dist/Kerf.app
+
+          cp -R dist/Kerf.app "$DMG_STAGE/"
+          ln -s /Applications "$DMG_STAGE/Applications"
+          hdiutil create -volname "Kerf" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_OUT"
+          codesign --force --timestamp --sign "$IDENTITY" "$DMG_OUT"
+
+          xcrun notarytool submit "$DMG_OUT" --keychain-profile kerf-notary --keychain "$KEYCHAIN" --wait
+          xcrun stapler staple "$DMG_OUT"
+          xcrun stapler validate "$DMG_OUT"
+          spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG_OUT"
 
           # Fixed latest alias + standalone universal CLI tarball
           cp "$DMG_OUT" "artifacts/Kerf.dmg"
