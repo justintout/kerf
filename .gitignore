@@ -1,0 +1,5 @@
+/dist/
+/kerf
+/kerf.exe
+*.out
+.DS_Store

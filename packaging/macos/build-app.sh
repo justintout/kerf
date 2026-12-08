@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+VERSION="${VERSION:-$(date -u +%Y.%-m.0)}"
+BUILD_NUMBER="${BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
+OUT_DIR="${OUT_DIR:-dist}"
+APP_BUNDLE="${OUT_DIR}/Kerf.app"
+
+mkdir -p "${APP_BUNDLE}/Contents/MacOS" "${APP_BUNDLE}/Contents/Resources"
+
+echo "Building optimized macOS binary (kerf ${VERSION}, build ${BUILD_NUMBER})..."
+CGO_ENABLED=1 go build \
+  -trimpath \
+  -ldflags="-s -w -X github.com/justintout/kerf/internal/cli.Version=${VERSION}" \
+  -o "${APP_BUNDLE}/Contents/MacOS/kerf" \
+  ./cmd/kerf
+
+sed -e "s/__VERSION__/${VERSION}/g" -e "s/__BUILD__/${BUILD_NUMBER}/g" \
+  packaging/macos/Info.plist > "${APP_BUNDLE}/Contents/Info.plist"
+chmod +x "${APP_BUNDLE}/Contents/MacOS/kerf"
+
+echo "Built ${APP_BUNDLE}"
+echo "Tip: Symlink CLI with:"
+echo "  ln -sf \"$(pwd)/${APP_BUNDLE}/Contents/MacOS/kerf\" /usr/local/bin/kerf"

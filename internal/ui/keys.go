@@ -1,0 +1,297 @@
+package ui
+
+import (
+	"gioui.org/io/key"
+	"gioui.org/layout"
+	"github.com/justintout/kerf/internal/config"
+	"github.com/justintout/kerf/internal/platform"
+)
+
+func (a *App) handleKeys(gtx layout.Context) {
+	for {
+		ev, ok := gtx.Event(
+			key.Filter{Name: key.NameEscape},
+			key.Filter{Name: key.NameReturn},
+			key.Filter{Name: key.NameEnter},
+			key.Filter{Name: "C", Required: key.ModShortcut},
+			key.Filter{Name: "A", Required: key.ModShortcut},
+			key.Filter{Name: "K", Required: key.ModShortcut},
+			key.Filter{Name: "P", Required: key.ModShortcut},
+			key.Filter{Name: "F", Required: key.ModShortcut},
+			key.Filter{Name: "O", Required: key.ModShortcut, Optional: key.ModShift},
+			key.Filter{Name: ",", Required: key.ModShortcut},
+			key.Filter{Name: "W", Required: key.ModShortcut},
+			key.Filter{Name: "R", Required: key.ModShortcut},
+			key.Filter{Name: "B", Required: key.ModShortcut},
+			key.Filter{Name: "1", Required: key.ModShortcut},
+			key.Filter{Name: "2", Required: key.ModShortcut},
+			key.Filter{Name: "3", Required: key.ModShortcut},
+			key.Filter{Name: "+", Required: key.ModShortcut},
+			key.Filter{Name: "=", Required: key.ModShortcut},
+			key.Filter{Name: "-", Required: key.ModShortcut},
+			key.Filter{Name: "0", Required: key.ModShortcut},
+			key.Filter{Name: key.NameUpArrow, Optional: key.ModShift},
+			key.Filter{Name: key.NameDownArrow, Optional: key.ModShift},
+			key.Filter{Name: key.NamePageUp},
+			key.Filter{Name: key.NamePageDown},
+			key.Filter{Name: key.NameHome},
+			key.Filter{Name: key.NameEnd},
+			key.Filter{Name: "/", Optional: key.ModShift},
+			key.Filter{Name: "J"},
+			key.Filter{Name: "K"},
+			key.Filter{Name: "G", Optional: key.ModShift},
+			key.Filter{Name: "D"},
+			key.Filter{Name: "U"},
+			key.Filter{Name: "R", Optional: key.ModShift},
+			key.Filter{Name: "F"},
+			key.Filter{Name: "O"},
+			key.Filter{Name: "T"},
+			key.Filter{Name: "Z"},
+			key.Filter{Name: "L", Optional: key.ModShift},
+			key.Filter{Name: "N", Optional: key.ModShift},
+			key.Filter{Name: "Q"},
+			key.Filter{Name: "1"},
+			key.Filter{Name: "2"},
+			key.Filter{Name: "3"},
+			key.Filter{Name: "+"},
+			key.Filter{Name: "="},
+			key.Filter{Name: "-"},
+			key.Filter{Name: "0"},
+		)
+		if !ok {
+			break
+		}
+		ke, ok := ev.(key.Event)
+		if !ok || ke.State != key.Press {
+			continue
+		}
+
+		// 0. Active inline review comment editor: Escape cancels cleanly, don't hijack typing.
+		if a.review != nil && a.review.editingBlock >= 0 {
+			if ke.Name == key.NameEscape {
+				a.review.editingBlock = -1
+			}
+			continue
+		}
+
+		// 1. Theme picker popover navigation
+		if a.themeMenuOpen {
+			switch ke.Name {
+			case key.NameEscape:
+				a.themeMenuOpen = false
+			case key.NameUpArrow, "K":
+				if a.themeMenuIdx > 0 {
+					a.themeMenuIdx--
+				}
+			case key.NameDownArrow, "J":
+				if a.themeMenuIdx+1 < len(config.BuiltinThemeNames) {
+					a.themeMenuIdx++
+				}
+			case key.NameReturn, key.NameEnter:
+				if a.themeMenuIdx >= 0 && a.themeMenuIdx < len(config.BuiltinThemeNames) {
+					a.setTheme(config.BuiltinThemeNames[a.themeMenuIdx])
+				}
+				a.themeMenuOpen = false
+			}
+			continue
+		}
+
+		// 2. App menu popover dismiss
+		if a.appMenuOpen {
+			if ke.Name == key.NameEscape {
+				a.appMenuOpen = false
+				continue
+			}
+		}
+
+		// 3. Command palette navigation
+		if a.paletteOpen {
+			switch ke.Name {
+			case key.NameEscape:
+				a.closePalette()
+			case key.NameUpArrow:
+				if a.paletteIdx > 0 {
+					a.paletteIdx--
+				}
+			case key.NameDownArrow:
+				items := a.buildPaletteItems(a.paletteInput.Text())
+				if a.paletteIdx+1 < len(items) {
+					a.paletteIdx++
+				}
+			}
+			continue
+		}
+
+		// 4. Search overlay
+		if a.searchOpen {
+			if ke.Name == key.NameEscape {
+				a.closeSearch()
+				continue
+			}
+			if ke.Modifiers.Contain(key.ModShortcut) && ke.Name == "K" {
+				a.openPalette()
+				continue
+			}
+			continue
+		}
+
+		// 5. Primary OS shortcuts (Ctrl on Linux/Win, Cmd on macOS)
+		if ke.Modifiers.Contain(key.ModShortcut) {
+			if ke.Name == "C" {
+				a.docSel.Copy(gtx, a.ws.ActiveDoc())
+				continue
+			}
+			if ke.Name == "A" && a.mode == config.ModeStyled {
+				a.docSel.SelectAll(a.ws.ActiveDoc())
+				continue
+			}
+			a.closePopovers()
+			switch ke.Name {
+			case "O":
+				if ke.Modifiers.Contain(key.ModShift) {
+					a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenFolder})
+				} else {
+					a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenFiles})
+				}
+			case ",":
+				a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenConfig})
+			case "K", "P":
+				a.openPalette()
+			case "F":
+				a.openSearch()
+			case "W":
+				a.dispatchAction(platform.MenuEvent{Action: platform.ActionCloseTab})
+			case "R":
+				a.reloadActiveDoc()
+			case "B":
+				a.showFiles = !a.showFiles
+			case "1":
+				a.mode = config.ModeStyled
+			case "2":
+				a.mode = config.ModeRaw
+			case "3":
+				a.mode = config.ModeSplit
+			case "+", "=":
+				a.adjustFontSize(1.5)
+			case "-":
+				a.adjustFontSize(-1.5)
+			case "0":
+				a.resetFontSize()
+			}
+			continue
+		}
+
+		// Don't hijack single-letter keys if the raw editor is currently focused
+		if a.mode == config.ModeRaw && gtx.Focused(&a.rawEditor) {
+			if ke.Name == key.NameEscape {
+				gtx.Execute(key.FocusCmd{Tag: &a.rootKeyTag})
+			}
+			continue
+		}
+
+		// 6. Single-key utilitarian / Vim navigation
+		switch ke.Name {
+		case key.NameEscape:
+			if a.docSel.HasSelection() {
+				a.docSel.Clear()
+				gtx.Execute(key.FocusCmd{Tag: &a.rootKeyTag})
+			} else if a.cfg.Behavior.QuitOnEsc {
+				a.shouldClose = true
+			}
+		case "/":
+			a.openSearch()
+		case "1":
+			a.mode = config.ModeStyled
+		case "2":
+			a.mode = config.ModeRaw
+		case "3":
+			a.mode = config.ModeSplit
+		case "R":
+			if ke.Modifiers.Contain(key.ModShift) {
+				a.reloadActiveDoc()
+			} else {
+				a.cycleMode()
+			}
+		case "F":
+			a.showFiles = !a.showFiles
+		case "O":
+			a.showOutline = !a.showOutline
+		case "T":
+			a.openThemeMenu()
+		case "Z":
+			a.cycleChrome()
+		case "L":
+			if ke.Modifiers.Contain(key.ModShift) {
+				a.follow = !a.follow
+				if a.follow {
+					a.scrollToBottom()
+					a.notify("Follow ON")
+				} else {
+					a.notify("Follow OFF")
+				}
+			}
+		case "+", "=":
+			a.adjustFontSize(1.5)
+		case "-":
+			a.adjustFontSize(-1.5)
+		case "0":
+			a.resetFontSize()
+		case "N":
+			if len(a.searchMatches) > 0 {
+				if ke.Modifiers.Contain(key.ModShift) {
+					a.stepSearch(-1)
+				} else {
+					a.stepSearch(1)
+				}
+			}
+		case "Q":
+			if a.cfg.Behavior.QuitOnEsc || a.cfg.Behavior.VimKeys {
+				a.shouldClose = true
+			}
+		case key.NameDownArrow:
+			a.scrollBlocks(1)
+		case key.NameUpArrow:
+			a.scrollBlocks(-1)
+		case key.NamePageDown:
+			a.scrollBlocks(6)
+		case key.NamePageUp:
+			a.scrollBlocks(-6)
+		case key.NameHome:
+			a.styledList.Position.First = 0
+			a.styledList.Position.Offset = 0
+		case key.NameEnd:
+			if d := a.ws.ActiveDoc(); d != nil && len(d.Blocks) > 0 {
+				a.styledList.Position.First = len(d.Blocks) - 1
+				a.styledList.Position.Offset = 0
+			}
+		case "J":
+			if a.cfg.Behavior.VimKeys {
+				a.scrollBlocks(1)
+			}
+		case "K":
+			if a.cfg.Behavior.VimKeys {
+				a.scrollBlocks(-1)
+			}
+		case "D":
+			if a.cfg.Behavior.VimKeys {
+				a.scrollBlocks(5)
+			}
+		case "U":
+			if a.cfg.Behavior.VimKeys {
+				a.scrollBlocks(-5)
+			}
+		case "G":
+			if a.cfg.Behavior.VimKeys {
+				if ke.Modifiers.Contain(key.ModShift) {
+					if d := a.ws.ActiveDoc(); d != nil && len(d.Blocks) > 0 {
+						a.styledList.Position.First = len(d.Blocks) - 1
+						a.styledList.Position.Offset = 0
+					}
+				} else {
+					a.styledList.Position.First = 0
+					a.styledList.Position.Offset = 0
+				}
+			}
+		}
+	}
+}

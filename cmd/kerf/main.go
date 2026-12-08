@@ -1,0 +1,222 @@
+package main
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime/debug"
+	"time"
+
+	"gioui.org/app"
+	"github.com/justintout/kerf/internal/cli"
+	"github.com/justintout/kerf/internal/config"
+	"github.com/justintout/kerf/internal/doc"
+	"github.com/justintout/kerf/internal/ipc"
+	"github.com/justintout/kerf/internal/ui"
+)
+
+func main() {
+	opts, err := cli.Parse(os.Args[1:], os.Stderr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "kerf: %v\n", err)
+		os.Exit(2)
+	}
+
+	if opts.ShowHelp {
+		cli.PrintHelp(os.Stdout)
+		return
+	}
+	if opts.ShowHelpJSON {
+		if err := cli.PrintHelpJSON(os.Stdout); err != nil {
+			fmt.Fprintf(os.Stderr, "kerf: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if opts.ShowVersion {
+		fmt.Printf("kerf %s\n", cli.Version)
+		return
+	}
+	if opts.PrintDefaultConfig {
+		fmt.Print(config.Default().MarshalTOML())
+		return
+	}
+
+	// Load TOML config (returns defaults immediately if file does not exist).
+	cfgPath := opts.ConfigPath
+	if cfgPath == "" {
+		cfgPath = config.DefaultPath()
+	}
+	cfg, err := config.Load(cfgPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "kerf: config warning (%s): %v\n", cfgPath, err)
+	}
+	opts.ApplyToConfig(&cfg)
+
+	// Detect stdin input: explicit "-" argument OR piped stdin when no file args given.
+	wantStdin := false
+	var fileInputs []string
+	for _, in := range opts.Inputs {
+		if in == "-" {
+			wantStdin = true
+		} else {
+			fileInputs = append(fileInputs, in)
+		}
+	}
+	if !wantStdin && len(fileInputs) == 0 && stdinHasPipe() {
+		wantStdin = true
+	}
+
+	// Fast warm-reuse IPC path (<2-5ms): disabled in --review mode since review
+	// must block and emit a deterministic decision payload on exit.
+	if cfg.Behavior.ReuseWindow && !opts.Review {
+		var stdinData []byte
+		if wantStdin {
+			stdinData, err = io.ReadAll(os.Stdin)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "kerf: failed reading stdin: %v\n", err)
+				os.Exit(1)
+			}
+		}
+		absPaths := make([]string, 0, len(fileInputs))
+		for _, p := range fileInputs {
+			if abs, err := filepath.Abs(p); err == nil {
+				absPaths = append(absPaths, abs)
+			} else {
+				absPaths = append(absPaths, p)
+			}
+		}
+		var watchPtr *bool
+		if opts.Watch.Set {
+			v := opts.Watch.Val
+			watchPtr = &v
+		}
+		req := ipc.OpenRequest{
+			Paths:        absPaths,
+			StdinContent: string(stdinData),
+			Title:        opts.Title,
+			Mode:         opts.Mode,
+			Chrome:       opts.Chrome,
+			Theme:        opts.Theme,
+			Anchor:       opts.Anchor,
+			Line:         opts.Line,
+			Watch:        watchPtr,
+		}
+		if sent, err := ipc.Send(opts.IPCAddr, req); err == nil && sent {
+			return
+		}
+		// Fall through if no existing instance responded: reuse already-read stdin data.
+		if wantStdin {
+			ws := doc.NewWorkspace()
+			if len(fileInputs) > 0 {
+				if err := ws.OpenInputs(fileInputs); err != nil {
+					fmt.Fprintf(os.Stderr, "kerf: %v\n", err)
+					os.Exit(1)
+				}
+			}
+			title := opts.Title
+			if title == "" {
+				title = "stdin.md"
+			}
+			ws.OpenVirtual("stdin", title, stdinData)
+			runWindow(cfg, ws, ui.LaunchOptions{
+				ConfigPath:    cfgPath,
+				WindowTitle:   opts.Title,
+				InitialAnchor: opts.Anchor,
+				InitialLine:   opts.Line,
+				EnableIPC:     true,
+				IPCAddr:       opts.IPCAddr,
+				Follow:        opts.Follow.Val,
+			}, opts)
+			return
+		}
+	}
+
+	// Populate initial workspace synchronously for local files (<1ms) so Frame 1
+	// paints full styled Markdown immediately. Stdin streams incrementally without blocking!
+	ws := doc.NewWorkspace()
+	if len(fileInputs) > 0 {
+		if err := ws.OpenInputs(fileInputs); err != nil {
+			fmt.Fprintf(os.Stderr, "kerf: %v\n", err)
+			os.Exit(1)
+		}
+	}
+
+	var stdinReader io.Reader
+	stdinTitle := opts.Title
+	if stdinTitle == "" {
+		stdinTitle = "stdin.md"
+	}
+	if wantStdin {
+		ws.OpenVirtual("stdin", stdinTitle, nil)
+		stdinReader = os.Stdin
+	}
+
+	follow := opts.Follow.Val
+	if wantStdin && !opts.Follow.Set {
+		// Default to live-follow when piping an open stream unless explicitly overridden.
+		follow = false
+	}
+
+	launchOpts := ui.LaunchOptions{
+		ConfigPath:    cfgPath,
+		WindowTitle:   opts.Title,
+		InitialAnchor: opts.Anchor,
+		InitialLine:   opts.Line,
+		EnableIPC:     !opts.Review,
+		IPCAddr:       opts.IPCAddr,
+		StdinStream:   stdinReader,
+		StdinTitle:    stdinTitle,
+		Follow:        follow,
+		ReviewMode:    opts.Review,
+	}
+
+	runWindow(cfg, ws, launchOpts, opts)
+}
+
+func runWindow(cfg config.Config, ws *doc.Workspace, launchOpts ui.LaunchOptions, opts cli.Options) {
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				logCrash(r, debug.Stack())
+				os.Exit(2)
+			}
+		}()
+		a := ui.NewApp(cfg, ws, launchOpts)
+		if err := a.Run(); err != nil {
+			fmt.Fprintf(os.Stderr, "kerf: %v\n", err)
+			os.Exit(1)
+		}
+		if opts.Review {
+			res := a.ReviewResult()
+			if err := res.WriteJSON(opts.ReviewOut); err != nil {
+				fmt.Fprintf(os.Stderr, "kerf: review output error: %v\n", err)
+				os.Exit(1)
+			}
+			os.Exit(res.ExitCode())
+		}
+		os.Exit(0)
+	}()
+
+	app.Main()
+}
+
+func stdinHasPipe() bool {
+	info, err := os.Stdin.Stat()
+	if err != nil {
+		return false
+	}
+	return (info.Mode() & os.ModeCharDevice) == 0
+}
+
+func logCrash(r any, stack []byte) {
+	msg := fmt.Sprintf("[%s] kerf panic: %v\n%s\n", time.Now().Format(time.RFC3339), r, stack)
+	fmt.Fprint(os.Stderr, msg)
+	crashPath := filepath.Join(filepath.Dir(config.DefaultPath()), "crash.log")
+	_ = os.MkdirAll(filepath.Dir(crashPath), 0o755)
+	if f, err := os.OpenFile(crashPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+		_, _ = f.WriteString(msg)
+		_ = f.Close()
+	}
+}

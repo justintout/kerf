@@ -1,0 +1,357 @@
+name: Release
+
+# Started by hand from the Actions tab (or `gh workflow run release.yml`), on main.
+# The version is the next calendar version, YYYY.M.N with N counting this month's
+# releases, unless an exact one is given.
+#
+# A tag is not the trigger, it is the result. Everything that can fail runs first:
+# tests, Linux Wayland/X11 builds, Windows amd64/arm64 builds, and the signed +
+# notarized universal macOS .app and .dmg. The vYYYY.M.N tag is created and the
+# GitHub Release published only after every job passes, so a failed run leaves
+# nothing behind. Do not push a v* tag by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact version to release, YYYY.M.N (leave empty for the next one)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+
+jobs:
+  # Runs ahead of platform builds so a dispatch from the wrong ref, bad version,
+  # or failing core tests aborts in seconds.
+  guard:
+    name: Guard, Version & Tests
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.target.outputs.version }}
+      build_number: ${{ steps.target.outputs.build_number }}
+    steps:
+      - name: Dispatched from main
+        env:
+          REF: ${{ github.ref_name }}
+        run: |
+          if [ "${REF}" != "main" ]; then
+            echo "::error::Release must be run on main; this run is on ${REF}."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Work out the version
+        id: target
+        env:
+          EXACT: ${{ inputs.version }}
+        run: |
+          if [ -n "${EXACT}" ]; then
+            version="${EXACT#v}"
+          else
+            month="$(date -u +%Y.%-m)"
+            last="$(git tag --list "v${month}.*" --sort=-v:refname | head -1)"
+            if [ -z "${last}" ]; then
+              version="${month}.1"
+            else
+              version="${month}.$(( ${last##*.} + 1 ))"
+            fi
+          fi
+
+          if ! printf '%s' "${version}" | grep -qE '^[0-9]{4}\.[0-9]{1,2}\.[0-9]+$'; then
+            echo "::error::'${version}' is not a YYYY.M.N version."
+            exit 1
+          fi
+          if git rev-parse "v${version}" >/dev/null 2>&1; then
+            echo "::error::v${version} is already tagged."
+            exit 1
+          fi
+
+          build_num="$(git rev-list --count HEAD)"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${build_num}" >> "$GITHUB_OUTPUT"
+          echo "Releasing **Kerf ${version}** (\`v${version}\`, build ${build_num})" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Run core package tests
+        run: make test
+
+  build-linux:
+    name: Linux (amd64 Wayland+X11 & Wayland-only)
+    needs: guard
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Install Gio Linux graphics headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc pkg-config libwayland-dev libx11-dev libx11-xcb-dev \
+            libxkbcommon-x11-dev libgles2-mesa-dev libegl1-mesa-dev \
+            libffi-dev libxcursor-dev libvulkan-dev
+
+      - name: Build & package Linux tarballs
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+        run: |
+          mkdir -p artifacts stage-full stage-wayland
+
+          go vet ./...
+
+          CGO_ENABLED=1 go build -trimpath \
+            -ldflags="-s -w -X github.com/justintout/kerf/internal/cli.Version=${VERSION}" \
+            -o stage-full/kerf ./cmd/kerf
+          cp packaging/linux/kerf.desktop README.md LICENSE stage-full/
+          tar -C stage-full -czf "artifacts/kerf-${VERSION}-linux-amd64.tar.gz" .
+          cp "artifacts/kerf-${VERSION}-linux-amd64.tar.gz" "artifacts/kerf-linux-amd64.tar.gz"
+
+          CGO_ENABLED=1 go build -trimpath -tags nox11 \
+            -ldflags="-s -w -X github.com/justintout/kerf/internal/cli.Version=${VERSION}" \
+            -o stage-wayland/kerf ./cmd/kerf
+          cp packaging/linux/kerf.desktop README.md LICENSE stage-wayland/
+          tar -C stage-wayland -czf "artifacts/kerf-${VERSION}-linux-amd64-wayland.tar.gz" .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux
+          path: artifacts/*
+
+  build-macos:
+    name: macOS (Universal .app + .dmg)
+    needs: guard
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build Universal macOS binary (arm64 + amd64)
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+          BUILD_NUMBER: ${{ needs.guard.outputs.build_number }}
+        run: |
+          mkdir -p dist/Kerf.app/Contents/MacOS dist/Kerf.app/Contents/Resources artifacts
+
+          go vet ./...
+
+          CGO_ENABLED=1 GOARCH=arm64 go build -trimpath \
+            -ldflags="-s -w -X github.com/justintout/kerf/internal/cli.Version=${VERSION}" \
+            -o dist/kerf-arm64 ./cmd/kerf
+
+          CGO_ENABLED=1 GOARCH=amd64 go build -trimpath \
+            -ldflags="-s -w -X github.com/justintout/kerf/internal/cli.Version=${VERSION}" \
+            -o dist/kerf-amd64 ./cmd/kerf
+
+          lipo -create -output dist/Kerf.app/Contents/MacOS/kerf dist/kerf-arm64 dist/kerf-amd64
+          chmod +x dist/Kerf.app/Contents/MacOS/kerf
+
+          sed -e "s/__VERSION__/${VERSION}/g" -e "s/__BUILD__/${BUILD_NUMBER}/g" \
+            packaging/macos/Info.plist > dist/Kerf.app/Contents/Info.plist
+
+      - name: Sign & notarize app and DMG
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          DMG_STAGE="dist/dmg-stage"
+          DMG_OUT="artifacts/Kerf-${VERSION}.dmg"
+          mkdir -p "$DMG_STAGE"
+
+          if [ -n "${MACOS_CERT_P12_BASE64}" ] && [ -n "${MACOS_CERT_PASSWORD}" ]; then
+            KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+            echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+            keychain_password="$(uuidgen)"
+            security create-keychain -p "$keychain_password" "$KEYCHAIN"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN"
+            security unlock-keychain -p "$keychain_password" "$KEYCHAIN"
+            security list-keychains -d user -s "$KEYCHAIN"
+            security default-keychain -s "$KEYCHAIN"
+
+            printf '%s' "$MACOS_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+            security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+            rm "$RUNNER_TEMP/cert.p12"
+
+            for ca in DeveloperIDCA DeveloperIDG2CA; do
+              curl -fsSL "https://www.apple.com/certificateauthority/$ca.cer" -o "$RUNNER_TEMP/$ca.cer"
+              security import "$RUNNER_TEMP/$ca.cer" -k "$KEYCHAIN"
+            done
+            security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$KEYCHAIN" > /dev/null
+
+            IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" | awk -F'"' '/Developer ID Application:/ {print $2; exit}')"
+            if [ -z "$IDENTITY" ]; then
+              echo "::error::No 'Developer ID Application' identity found in imported certificate."
+              exit 1
+            fi
+
+            codesign --deep --force --options runtime --timestamp --sign "$IDENTITY" dist/Kerf.app
+            codesign --verify --deep --strict --verbose=2 dist/Kerf.app
+
+            cp -R dist/Kerf.app "$DMG_STAGE/"
+            ln -s /Applications "$DMG_STAGE/Applications"
+            hdiutil create -volname "Kerf" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_OUT"
+            codesign --force --timestamp --sign "$IDENTITY" "$DMG_OUT"
+
+            if [ -n "${ASC_KEY_ID}" ] && [ -n "${ASC_ISSUER_ID}" ] && [ -n "${ASC_KEY_P8}" ]; then
+              printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+              xcrun notarytool store-credentials kerf-notary \
+                --key "$RUNNER_TEMP/AuthKey.p8" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" \
+                --keychain "$KEYCHAIN"
+              rm "$RUNNER_TEMP/AuthKey.p8"
+
+              xcrun notarytool submit "$DMG_OUT" --keychain-profile kerf-notary --keychain "$KEYCHAIN" --wait
+              xcrun stapler staple "$DMG_OUT"
+              xcrun stapler validate "$DMG_OUT"
+            fi
+          else
+            echo "::warning::MACOS_CERT_P12_BASE64 not set — ad-hoc signing Kerf.app."
+            codesign --force --deep --sign - dist/Kerf.app
+            cp -R dist/Kerf.app "$DMG_STAGE/"
+            ln -s /Applications "$DMG_STAGE/Applications"
+            hdiutil create -volname "Kerf" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_OUT"
+          fi
+
+          # Fixed latest alias + standalone universal CLI tarball
+          cp "$DMG_OUT" "artifacts/Kerf.dmg"
+          tar -C dist/Kerf.app/Contents/MacOS -czf "artifacts/kerf-${VERSION}-macos-universal.tar.gz" kerf
+
+      - name: Remove the signing keychain
+        if: always()
+        run: |
+          if [[ -n "${KEYCHAIN:-}" && -f "${KEYCHAIN}" ]]; then
+            security delete-keychain "${KEYCHAIN}"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos
+          path: artifacts/*
+
+  build-windows:
+    name: Windows (amd64 + arm64)
+    needs: guard
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build Windows amd64 & arm64 binaries
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/amd64, dist/arm64, artifacts | Out-Null
+          $env:CGO_ENABLED = "0"
+          $env:GOOS = "windows"
+
+          go vet ./...
+
+          $env:GOARCH = "amd64"
+          go build -trimpath -ldflags="-s -w -H windowsgui -X github.com/justintout/kerf/internal/cli.Version=$env:VERSION" `
+            -o dist/amd64/kerf.exe ./cmd/kerf
+
+          $env:GOARCH = "arm64"
+          go build -trimpath -ldflags="-s -w -H windowsgui -X github.com/justintout/kerf/internal/cli.Version=$env:VERSION" `
+            -o dist/arm64/kerf.exe ./cmd/kerf
+
+      - name: Sign Windows binaries via Azure Artifact Signing (optional)
+        if: ${{ secrets.AZURE_SIGNING_ACCOUNT != '' }}
+        uses: azure/trusted-signing-action@v0.5.0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.AZURE_SIGNING_PROFILE }}
+          files-to-sign: "dist/amd64/kerf.exe,dist/arm64/kerf.exe"
+          file-digest: SHA256
+          timestamp-url: http://timestamp.acs.microsoft.com
+
+      - name: Package Windows ZIP archives
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+        run: |
+          Copy-Item README.md, LICENSE dist/amd64/
+          Copy-Item README.md, LICENSE dist/arm64/
+          Compress-Archive -Path dist/amd64/* -DestinationPath "artifacts/kerf-$($env:VERSION)-windows-amd64.zip" -Force
+          Compress-Archive -Path dist/arm64/* -DestinationPath "artifacts/kerf-$($env:VERSION)-windows-arm64.zip" -Force
+          Copy-Item "artifacts/kerf-$($env:VERSION)-windows-amd64.zip" "artifacts/kerf-windows-amd64.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-windows
+          path: artifacts/*
+
+  # Everything above this line is a check. The tag is the publish.
+  publish:
+    name: Tag, Checksums, Attestations & Publish
+    needs: [guard, build-linux, build-macos, build-windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-files
+          merge-multiple: true
+
+      - name: Generate SHA256 checksums
+        run: |
+          cd release-files
+          sha256sum * > checksums.txt
+          cat checksums.txt
+
+      - name: Tag
+        env:
+          TAG: v${{ needs.guard.outputs.version }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -a "${TAG}" -m "${TAG}"
+          git push origin "${TAG}"
+
+      - name: Attest build provenance (Sigstore)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: "release-files/*"
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.guard.outputs.version }}
+        run: |
+          gh release create "v${VERSION}" release-files/* \
+            --title "Kerf ${VERSION}" \
+            --generate-notes \
+            --verify-tag
