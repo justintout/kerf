@@ -85,7 +85,6 @@ type App struct {
 	btnFiles         widget.Clickable
 	btnOutline       widget.Clickable
 	btnSearch        widget.Clickable
-	btnTheme         widget.Clickable
 	btnModeStyled    widget.Clickable
 	btnModeRaw       widget.Clickable
 	btnModeSplit     widget.Clickable
@@ -647,13 +646,6 @@ func (a *App) layout(gtx layout.Context) {
 			a.closeSearch()
 		} else {
 			a.openSearch()
-		}
-	}
-	if a.btnTheme.Clicked(gtx) {
-		if a.themeMenuOpen {
-			a.themeMenuOpen = false
-		} else {
-			a.openThemeMenu()
 		}
 	}
 

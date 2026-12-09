@@ -6,9 +6,12 @@ import (
 	"image/color"
 	"path/filepath"
 
+	"gioui.org/f32"
 	"gioui.org/font"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"github.com/justintout/kerf/internal/config"
@@ -20,24 +23,27 @@ func (a *App) layoutTopBar(gtx layout.Context) layout.Dimensions {
 		return layout.Dimensions{}
 	}
 	th := a.theme
-	barH := gtx.Dp(34)
+	barH := gtx.Dp(40)
 	fullW := gtx.Constraints.Max.X
 	fillRect(gtx.Ops, image.Rect(0, 0, fullW, barH), th.BgElevated)
 
+	// Draw bottom hairline first so the flush active tab cleanly bridges into the canvas below.
+	off := op.Offset(image.Pt(0, barH-1)).Push(gtx.Ops)
+	drawHLine(gtx.Ops, fullW, 1, th.Border)
+	off.Pop()
+
 	minimal := a.chrome == config.ChromeMinimal
 
-	// Allow children to size naturally vertically while Flex{Alignment: layout.Middle}
-	// centers them cleanly inside the 34dp bar.
 	barGtx := gtx
 	barGtx.Constraints = layout.Constraints{
 		Min: image.Pt(fullW, barH),
 		Max: image.Pt(fullW, barH),
 	}
 
-	layout.Inset{Left: unit.Dp(6), Right: unit.Dp(8)}.Layout(barGtx, func(gtx layout.Context) layout.Dimensions {
+	layout.Inset{Left: unit.Dp(8), Right: unit.Dp(10)}.Layout(barGtx, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min.Y = 0
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-			// Left: Crisp vector hamburger App Menu button
+			// Left: Vector hamburger App Menu button
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return a.hamburgerButton(gtx, &a.btnAppMenu, a.appMenuOpen)
 			}),
@@ -46,93 +52,37 @@ func (a *App) layoutTopBar(gtx layout.Context) layout.Dimensions {
 				if minimal || (len(a.ws.Files) == 0 && len(a.ws.Tabs) <= 1) {
 					return layout.Dimensions{}
 				}
-				return layout.Inset{Left: unit.Dp(3)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Left: unit.Dp(4)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					return a.toolbarButton(gtx, &a.btnFiles, "Files", a.showFiles)
 				})
 			}),
-			// Middle: Document Tabs (scrollable) + quick '+' open button
+			// Middle: Flush IDE tab strip with hugging '+' button as the trailing item
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				return layout.Inset{Left: unit.Dp(4), Right: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-							return a.tabList.Layout(gtx, len(a.ws.Tabs), func(gtx layout.Context, i int) layout.Dimensions {
-								tab := a.ws.Tabs[i]
-								active := i == a.ws.Active
-								clk := a.tabClick(i)
-								closeClk := a.tabCloseClick(i)
-
-								if clk.Clicked(gtx) {
-									a.selectTab(i)
-								}
-								if !minimal && len(a.ws.Tabs) > 1 && closeClk.Clicked(gtx) {
-									a.ws.CloseTab(i)
-									a.rawDocID = ""
-									a.refreshSearch()
-									return layout.Dimensions{}
-								}
-
-								return layout.Inset{Right: unit.Dp(4)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-									m := op.Record(gtx.Ops)
-									d := layout.Inset{Top: unit.Dp(4), Bottom: unit.Dp(4), Left: unit.Dp(9), Right: unit.Dp(7)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-										return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-											layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-												fg := th.FgMuted
-												w := font.Normal
-												if active {
-													fg = th.FgHeading
-													w = font.SemiBold
-												}
-												return clk.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-													label := tab.DisplayName()
-													if tab.Dirty {
-														label = "• " + label
-													}
-													return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Body(w, font.Regular), unit.Sp(12), fg, label)
-												})
-											}),
-											layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-												if minimal || len(a.ws.Tabs) <= 1 {
-													return layout.Dimensions{}
-												}
-												return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-													return closeClk.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-														fg := th.FgMuted
-														if closeClk.Hovered() {
-															fg = th.Caution
-														}
-														return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Body(font.Bold, font.Regular), unit.Sp(11), fg, "x")
-													})
-												})
-											}),
-										)
-									})
-									call := m.Stop()
-									bg := color.NRGBA{}
-									if active {
-										bg = th.Bg
-									} else if clk.Hovered() {
-										bg = th.BgHover
-									}
-									if bg.A > 0 {
-										fillRRect(gtx.Ops, image.Rect(0, 0, d.Size.X, d.Size.Y), gtx.Dp(4), bg)
-									}
-									if active {
-										fillRect(gtx.Ops, image.Rect(gtx.Dp(4), d.Size.Y-gtx.Dp(2), d.Size.X-gtx.Dp(4), d.Size.Y), th.Accent)
-									}
-									call.Add(gtx.Ops)
-									return d
+				tabAreaH := barH
+				tabTop := gtx.Dp(6)
+				tabH := tabAreaH - tabTop
+				itemCount := len(a.ws.Tabs)
+				if !minimal {
+					itemCount++
+				}
+				return layout.Inset{Left: unit.Dp(6), Right: unit.Dp(10)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					tgtx := gtx
+					tgtx.Constraints.Min.Y = tabAreaH
+					tgtx.Constraints.Max.Y = tabAreaH
+					return a.tabList.Layout(tgtx, itemCount, func(gtx layout.Context, i int) layout.Dimensions {
+						// Trailing '+' open-file button hugs the last tab directly.
+						if i == len(a.ws.Tabs) {
+							return layout.Inset{Top: unit.Dp(6), Left: unit.Dp(4)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								pgtx := gtx
+								pgtx.Constraints.Min.Y = tabH
+								pgtx.Constraints.Max.Y = tabH
+								return layout.Center.Layout(pgtx, func(gtx layout.Context) layout.Dimensions {
+									return a.plusButton(gtx, &a.btnOpenQuick)
 								})
 							})
-						}),
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							if minimal {
-								return layout.Dimensions{}
-							}
-							return layout.Inset{Left: unit.Dp(2)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-								return a.toolbarButton(gtx, &a.btnOpenQuick, "+", false)
-							})
-						}),
-					)
+						}
+						return a.layoutFlushTab(gtx, i, tabTop, tabH, minimal)
+					})
 				})
 			}),
 			// Save button (shown whenever the active document has unsaved edits)
@@ -145,41 +95,163 @@ func (a *App) layoutTopBar(gtx layout.Context) layout.Dimensions {
 					return a.toolbarButton(gtx, &a.btnSave, "Save", true)
 				})
 			}),
-			// Right: Mode Segmented Pill [Styled | Raw | Split]
+			// Right: Tonal Mode Segmented Pill [Styled | Raw | Split]
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return a.layoutModePill(gtx)
 			}),
-			// Outline, Search, Theme selector buttons (full chrome)
+			// Subtle vertical divider + TOC & Find buttons (full chrome; themes live in Command Palette / t)
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				if minimal {
 					return layout.Dimensions{}
 				}
-				return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return a.toolbarButton(gtx, &a.btnOutline, "TOC", a.showOutline)
-						}),
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return layout.Inset{Left: unit.Dp(3)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-								return a.toolbarButton(gtx, &a.btnSearch, "Find", a.searchOpen)
-							})
-						}),
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return layout.Inset{Left: unit.Dp(4)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-								return a.themeSelectorButton(gtx, &a.btnTheme, a.themeMenuOpen)
-							})
-						}),
-					)
-				})
+				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Left: unit.Dp(8), Right: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							h := gtx.Dp(16)
+							fillRect(gtx.Ops, image.Rect(0, 0, 1, h), th.Border)
+							return layout.Dimensions{Size: image.Pt(1, h)}
+						})
+					}),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return a.toolbarButton(gtx, &a.btnOutline, "TOC", a.showOutline)
+					}),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Left: unit.Dp(2)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							return a.toolbarButton(gtx, &a.btnSearch, "Find", a.searchOpen)
+						})
+					}),
+				)
 			}),
 		)
 	})
 
-	// Bottom 1dp divider
-	off := op.Offset(image.Pt(0, barH-1)).Push(gtx.Ops)
-	drawHLine(gtx.Ops, fullW, 1, th.Border)
-	off.Pop()
 	return layout.Dimensions{Size: image.Pt(fullW, barH)}
+}
+
+func (a *App) layoutFlushTab(gtx layout.Context, i, tabTop, tabH int, minimal bool) layout.Dimensions {
+	th := a.theme
+	tab := a.ws.Tabs[i]
+	active := i == a.ws.Active
+	clk := a.tabClick(i)
+	closeClk := a.tabCloseClick(i)
+
+	if clk.Clicked(gtx) {
+		a.selectTab(i)
+	}
+	if !minimal && len(a.ws.Tabs) > 1 && closeClk.Clicked(gtx) {
+		a.ws.CloseTab(i)
+		a.rawDocID = ""
+		a.refreshSearch()
+		return layout.Dimensions{}
+	}
+
+	showClose := !minimal && len(a.ws.Tabs) > 1
+	hovered := clk.Hovered() || closeClk.Hovered()
+
+	return layout.Inset{Top: unit.Dp(float32(tabTop) / gtx.Metric.PxPerDp), Right: unit.Dp(2)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		m := op.Record(gtx.Ops)
+		tgtx := gtx
+		tgtx.Constraints.Min.Y = tabH
+		tgtx.Constraints.Max.Y = tabH
+
+		d := layout.Inset{Left: unit.Dp(12), Right: unit.Dp(10)}.Layout(tgtx, func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					if !tab.Dirty {
+						return layout.Dimensions{}
+					}
+					return layout.Inset{Right: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						sz := gtx.Dp(6)
+						drawCircle(gtx.Ops, f32.Pt(float32(sz)/2, float32(sz)/2), float32(sz)/2, th.Accent, color.NRGBA{}, 0)
+						return layout.Dimensions{Size: image.Pt(sz, sz)}
+					})
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					fg := th.FgMuted
+					w := font.Medium
+					if active {
+						fg = th.FgHeading
+						w = font.SemiBold
+					} else if hovered {
+						fg = th.Fg
+					}
+					return clk.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Body(w, font.Regular), unit.Sp(12), fg, tab.DisplayName())
+					})
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					if !showClose {
+						return layout.Dimensions{}
+					}
+					return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						sz := gtx.Dp(14)
+						return closeClk.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							if active || hovered {
+								col := config.WithAlpha(th.FgMuted, 170)
+								if closeClk.Hovered() {
+									fillRRect(gtx.Ops, image.Rect(0, 0, sz, sz), gtx.Dp(3), th.BgHover)
+									col = th.Caution
+								}
+								p := float32(gtx.Dp(4))
+								q := float32(sz) - p
+								drawLine(gtx.Ops, f32.Pt(p, p), f32.Pt(q, q), 1.3, col, false)
+								drawLine(gtx.Ops, f32.Pt(q, p), f32.Pt(p, q), 1.3, col, false)
+							}
+							return layout.Dimensions{Size: image.Pt(sz, sz)}
+						})
+					})
+				}),
+			)
+		})
+		call := m.Stop()
+
+		w, h := d.Size.X, tabH
+		rad := gtx.Dp(7)
+		if active {
+			// Fill top-rounded tab body flush into the document canvas below.
+			rr := clip.RRect{Rect: image.Rect(0, 0, w, h), NW: rad, NE: rad}
+			paint.FillShape(gtx.Ops, th.Bg, rr.Op(gtx.Ops))
+
+			// Stroke left, top, and right borders only (open at bottom).
+			var p clip.Path
+			p.Begin(gtx.Ops)
+			rf := float32(rad)
+			wf, hf := float32(w), float32(h)
+			p.MoveTo(f32.Pt(0.5, hf))
+			p.LineTo(f32.Pt(0.5, rf))
+			p.QuadTo(f32.Pt(0.5, 0.5), f32.Pt(rf, 0.5))
+			p.LineTo(f32.Pt(wf-rf, 0.5))
+			p.QuadTo(f32.Pt(wf-0.5, 0.5), f32.Pt(wf-0.5, rf))
+			p.LineTo(f32.Pt(wf-0.5, hf))
+			paint.FillShape(gtx.Ops, th.Border, clip.Stroke{Path: p.End(), Width: 1}.Op())
+
+			// Crisp 2dp top accent indicator.
+			fillRect(gtx.Ops, image.Rect(gtx.Dp(8), 0, w-gtx.Dp(8), gtx.Dp(2)), th.Accent)
+		} else if hovered {
+			rr := clip.RRect{Rect: image.Rect(0, gtx.Dp(2), w, h-1), NW: gtx.Dp(6), NE: gtx.Dp(6)}
+			paint.FillShape(gtx.Ops, config.WithAlpha(th.BgHover, 140), rr.Op(gtx.Ops))
+		}
+		call.Add(gtx.Ops)
+		return layout.Dimensions{Size: image.Pt(w, h)}
+	})
+}
+
+func (a *App) plusButton(gtx layout.Context, clk *widget.Clickable) layout.Dimensions {
+	th := a.theme
+	sz := gtx.Dp(24)
+	return clk.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		r := image.Rect(0, 0, sz, sz)
+		col := th.FgMuted
+		if clk.Hovered() {
+			fillRRect(gtx.Ops, r, gtx.Dp(5), th.BgHover)
+			col = th.Fg
+		}
+		mid := float32(sz) / 2
+		arm := float32(gtx.Dp(4.5))
+		drawLine(gtx.Ops, f32.Pt(mid-arm, mid), f32.Pt(mid+arm, mid), 1.5, col, false)
+		drawLine(gtx.Ops, f32.Pt(mid, mid-arm), f32.Pt(mid, mid+arm), 1.5, col, false)
+		return layout.Dimensions{Size: image.Pt(sz, sz)}
+	})
 }
 
 func (a *App) layoutModePill(gtx layout.Context) layout.Dimensions {
@@ -211,8 +283,8 @@ func (a *App) layoutModePill(gtx layout.Context) layout.Dimensions {
 	call := m.Stop()
 
 	r := image.Rect(0, 0, d.Size.X, d.Size.Y)
-	fillRRect(gtx.Ops, r, gtx.Dp(5), th.BgSubtle)
-	strokeRRect(gtx.Ops, r, gtx.Dp(5), 1, th.Border)
+	fillRRect(gtx.Ops, r, gtx.Dp(6), th.BgSubtle)
+	strokeRRect(gtx.Ops, r, gtx.Dp(6), 1, th.Border)
 	call.Add(gtx.Ops)
 	return d
 }
@@ -221,20 +293,20 @@ func (a *App) pillSegment(gtx layout.Context, clk *widget.Clickable, label strin
 	th := a.theme
 	return clk.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		m := op.Record(gtx.Ops)
-		d := layout.Inset{Top: unit.Dp(2), Bottom: unit.Dp(2), Left: unit.Dp(8), Right: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		d := layout.Inset{Top: unit.Dp(3), Bottom: unit.Dp(3), Left: unit.Dp(9), Right: unit.Dp(9)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			fg := th.FgMuted
-			w := font.Normal
+			w := font.Medium
 			if active {
-				fg = th.AccentFg
+				fg = th.Accent
 				w = font.SemiBold
 			} else if clk.Hovered() {
 				fg = th.Fg
 			}
-			return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Body(w, font.Regular), unit.Sp(11), fg, label)
+			return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Body(w, font.Regular), unit.Sp(11.5), fg, label)
 		})
 		call := m.Stop()
 		if active {
-			fillRRect(gtx.Ops, image.Rect(0, 0, d.Size.X, d.Size.Y), gtx.Dp(4), th.Accent)
+			fillRRect(gtx.Ops, image.Rect(0, 0, d.Size.X, d.Size.Y), gtx.Dp(4), config.WithAlpha(th.Accent, 46))
 		} else if clk.Hovered() {
 			fillRRect(gtx.Ops, image.Rect(0, 0, d.Size.X, d.Size.Y), gtx.Dp(4), th.BgHover)
 		}
@@ -247,20 +319,20 @@ func (a *App) toolbarButton(gtx layout.Context, clk *widget.Clickable, label str
 	th := a.theme
 	return clk.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		m := op.Record(gtx.Ops)
-		d := layout.Inset{Top: unit.Dp(4), Bottom: unit.Dp(4), Left: unit.Dp(7), Right: unit.Dp(7)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		d := layout.Inset{Top: unit.Dp(5), Bottom: unit.Dp(5), Left: unit.Dp(8), Right: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			fg := th.FgMuted
 			if active {
 				fg = th.Accent
 			} else if clk.Hovered() {
 				fg = th.Fg
 			}
-			return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Body(font.Medium, font.Regular), unit.Sp(11), fg, label)
+			return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Body(font.Medium, font.Regular), unit.Sp(11.5), fg, label)
 		})
 		call := m.Stop()
 		if active {
-			fillRRect(gtx.Ops, image.Rect(0, 0, d.Size.X, d.Size.Y), gtx.Dp(4), config.WithAlpha(th.Accent, 32))
+			fillRRect(gtx.Ops, image.Rect(0, 0, d.Size.X, d.Size.Y), gtx.Dp(5), config.WithAlpha(th.Accent, 42))
 		} else if clk.Hovered() {
-			fillRRect(gtx.Ops, image.Rect(0, 0, d.Size.X, d.Size.Y), gtx.Dp(4), th.BgHover)
+			fillRRect(gtx.Ops, image.Rect(0, 0, d.Size.X, d.Size.Y), gtx.Dp(5), th.BgHover)
 		}
 		call.Add(gtx.Ops)
 		return d
@@ -269,14 +341,14 @@ func (a *App) toolbarButton(gtx layout.Context, clk *widget.Clickable, label str
 
 func (a *App) hamburgerButton(gtx layout.Context, clk *widget.Clickable, active bool) layout.Dimensions {
 	th := a.theme
-	w := gtx.Dp(26)
-	h := gtx.Dp(22)
+	w := gtx.Dp(28)
+	h := gtx.Dp(26)
 	return clk.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		r := image.Rect(0, 0, w, h)
 		if active {
-			fillRRect(gtx.Ops, r, gtx.Dp(4), config.WithAlpha(th.Accent, 34))
+			fillRRect(gtx.Ops, r, gtx.Dp(5), config.WithAlpha(th.Accent, 42))
 		} else if clk.Hovered() {
-			fillRRect(gtx.Ops, r, gtx.Dp(4), th.BgHover)
+			fillRRect(gtx.Ops, r, gtx.Dp(5), th.BgHover)
 		}
 		col := th.FgMuted
 		if active {
@@ -287,59 +359,10 @@ func (a *App) hamburgerButton(gtx layout.Context, clk *widget.Clickable, active 
 		barW := gtx.Dp(12)
 		barH := max(1, gtx.Dp(1.5))
 		x := (w - barW) / 2
-		for _, dy := range []int{gtx.Dp(6), gtx.Dp(10), gtx.Dp(14)} {
+		for _, dy := range []int{gtx.Dp(8), gtx.Dp(12), gtx.Dp(16)} {
 			fillRect(gtx.Ops, image.Rect(x, dy, x+barW, dy+barH), col)
 		}
 		return layout.Dimensions{Size: image.Pt(w, h)}
-	})
-}
-
-func (a *App) themeSelectorButton(gtx layout.Context, clk *widget.Clickable, active bool) layout.Dimensions {
-	th := a.theme
-	return clk.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		m := op.Record(gtx.Ops)
-		d := layout.Inset{Top: unit.Dp(4), Bottom: unit.Dp(4), Left: unit.Dp(7), Right: unit.Dp(7)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-				// Live swatch dot of current theme
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					sz := gtx.Dp(8)
-					fillRRect(gtx.Ops, image.Rect(0, 0, sz, sz), gtx.Dp(2), th.Accent)
-					return layout.Dimensions{Size: image.Pt(sz, sz)}
-				}),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Left: unit.Dp(5), Right: unit.Dp(4)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						fg := th.Fg
-						if active {
-							fg = th.Accent
-						}
-						return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Body(font.Medium, font.Regular), unit.Sp(11), fg, th.Name)
-					})
-				}),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					fg := th.FgMuted
-					if active {
-						fg = th.Accent
-					}
-					return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Mono(font.Bold, font.Regular), unit.Sp(9.5), fg, "v")
-				}),
-			)
-		})
-		call := m.Stop()
-		r := image.Rect(0, 0, d.Size.X, d.Size.Y)
-		bg := th.BgSubtle
-		if active {
-			bg = config.WithAlpha(th.Accent, 36)
-		} else if clk.Hovered() {
-			bg = th.BgHover
-		}
-		fillRRect(gtx.Ops, r, gtx.Dp(4), bg)
-		border := th.Border
-		if active {
-			border = th.Accent
-		}
-		strokeRRect(gtx.Ops, r, gtx.Dp(4), 1, border)
-		call.Add(gtx.Ops)
-		return d
 	})
 }
 

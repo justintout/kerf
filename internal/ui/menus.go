@@ -71,7 +71,7 @@ func (a *App) layoutThemeMenuOverlay(gtx layout.Context) layout.Dimensions {
 	menuH := hdrH + len(names)*rowH + padV*2
 
 	x := max(gtx.Dp(8), gtx.Constraints.Max.X-menuW-gtx.Dp(10))
-	y := gtx.Dp(36)
+	y := gtx.Dp(42)
 	if a.chrome == config.ChromeZen {
 		y = gtx.Dp(12)
 	}
@@ -212,7 +212,7 @@ func (a *App) layoutAppMenuOverlay(gtx layout.Context) layout.Dimensions {
 	}
 
 	x := gtx.Dp(8)
-	y := gtx.Dp(36)
+	y := gtx.Dp(42)
 	if a.chrome == config.ChromeZen {
 		y = gtx.Dp(12)
 	}

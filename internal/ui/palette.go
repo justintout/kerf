@@ -78,7 +78,11 @@ func (a *App) buildPaletteItems(query string) []paletteItem {
 
 	for _, name := range config.BuiltinThemeNames {
 		themeName := name
-		add("Theme", "Theme: "+themeName, "", func() {
+		badge := ""
+		if themeName == a.theme.Name {
+			badge = "active"
+		}
+		add("Theme", "Theme: "+themeName, badge, func() {
 			a.setTheme(themeName)
 		})
 	}
