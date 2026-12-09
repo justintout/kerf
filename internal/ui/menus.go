@@ -158,6 +158,8 @@ func (a *App) buildAppMenuEntries() []menuEntry {
 	return []menuEntry{
 		{Label: "Open File…", Shortcut: m + "O", Run: func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenFiles}) }},
 		{Label: "Open Folder…", Shortcut: m + "Shift+O", Run: func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenFolder}) }},
+		{Label: "Save", Shortcut: m + "S", Run: func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionSave}) }},
+		{Label: "Save As…", Shortcut: m + "Shift+S", Run: func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionSaveAs}) }},
 		{Label: "Edit config.toml…", Shortcut: m + ",", Run: func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenConfig}) }},
 		{Divider: true},
 		{Label: "Reload Document", Shortcut: m + "R", Run: func() { a.reloadActiveDoc() }},

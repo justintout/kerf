@@ -24,6 +24,8 @@ const (
 	ActionZoomReset
 	ActionSetTheme
 	ActionQuit
+	ActionSave
+	ActionSaveAs
 )
 
 // MenuEvent carries a dispatched platform menu action and optional string argument

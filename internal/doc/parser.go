@@ -79,6 +79,94 @@ func ParseFile(path string) (*Document, error) {
 	return d, nil
 }
 
+// UpdateContent replaces the document's in-memory text, re-parses the Block IR
+// and outline, and marks the document dirty.
+func (d *Document) UpdateContent(src []byte) {
+	if d == nil {
+		return
+	}
+	parsed := ParseBytes(d.ID, d.Path, d.Title, src)
+	d.Buffer = parsed.Buffer
+	d.Blocks = parsed.Blocks
+	d.Outline = parsed.Outline
+	d.ParseTime = parsed.ParseTime
+	d.Dirty = true
+	d.Revision++
+}
+
+// Save writes the document's buffer atomically to its existing Path.
+func (d *Document) Save() error {
+	if d == nil {
+		return fmt.Errorf("no active document")
+	}
+	if d.Path == "" {
+		return fmt.Errorf("document has no file path; use Save As")
+	}
+	return d.SaveAs(d.Path)
+}
+
+// SaveAs writes the document's buffer atomically to targetPath and binds the document to it.
+func (d *Document) SaveAs(targetPath string) error {
+	if d == nil {
+		return fmt.Errorf("no active document")
+	}
+	abs, err := filepath.Abs(targetPath)
+	if err != nil {
+		abs = targetPath
+	}
+	dir := filepath.Dir(abs)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+
+	mode := os.FileMode(0o644)
+	if info, err := os.Stat(abs); err == nil {
+		mode = info.Mode().Perm()
+	}
+
+	tmp, err := os.CreateTemp(dir, ".kerf-save-*")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+
+	if _, err := tmp.Write(d.Buffer.Bytes()); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(mode); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, abs); err != nil {
+		return err
+	}
+	cleanup = false
+
+	if info, err := os.Stat(abs); err == nil {
+		d.ModTime = info.ModTime()
+	} else {
+		d.ModTime = time.Now()
+	}
+	d.ID = abs
+	d.Path = abs
+	d.BaseDir = dir
+	d.Title = filepath.Base(abs)
+	d.IsVirtual = false
+	d.Dirty = false
+	d.Revision++
+	return nil
+}
+
 type irBuilder struct {
 	src       []byte
 	buf       *Buffer

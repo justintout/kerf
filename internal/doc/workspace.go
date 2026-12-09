@@ -143,11 +143,26 @@ func (w *Workspace) ReloadFile(path string) (*Document, bool, error) {
 			if err != nil {
 				return nil, false, err
 			}
+			updated.Revision = tab.Revision + 1
 			w.Tabs[i] = updated
 			return updated, true, nil
 		}
 	}
 	return nil, false, nil
+}
+
+// FindTabByPath returns the open document for path, or nil if not open.
+func (w *Workspace) FindTabByPath(path string) *Document {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		abs = path
+	}
+	for _, tab := range w.Tabs {
+		if tab.Path == abs {
+			return tab
+		}
+	}
+	return nil
 }
 
 // WatchPaths returns all filesystem paths currently open across tabs.

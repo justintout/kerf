@@ -299,6 +299,7 @@ func PrintHelp(w io.Writer) {
 	fmt.Fprintf(w, "  / or Ctrl+F  Find in document (n / N next / prev match)\n")
 	fmt.Fprintf(w, "  j / k / g /G Scroll down / up / top / bottom (d/u half-page)\n")
 	fmt.Fprintf(w, "  t            Cycle color theme    +/- / 0  Zoom font size\n")
+	fmt.Fprintf(w, "  Ctrl/Cmd+S   Save edits (Shift+S for Save As)\n")
 	fmt.Fprintf(w, "  ?            Show keyboard shortcuts\n")
 }
 

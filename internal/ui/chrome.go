@@ -83,7 +83,11 @@ func (a *App) layoutTopBar(gtx layout.Context) layout.Dimensions {
 													w = font.SemiBold
 												}
 												return clk.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-													return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Body(w, font.Regular), unit.Sp(12), fg, tab.DisplayName())
+													label := tab.DisplayName()
+													if tab.Dirty {
+														label = "• " + label
+													}
+													return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Body(w, font.Regular), unit.Sp(12), fg, label)
 												})
 											}),
 											layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -129,6 +133,16 @@ func (a *App) layoutTopBar(gtx layout.Context) layout.Dimensions {
 							})
 						}),
 					)
+				})
+			}),
+			// Save button (shown whenever the active document has unsaved edits)
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				d := a.ws.ActiveDoc()
+				if d == nil || !d.Dirty {
+					return layout.Dimensions{}
+				}
+				return layout.Inset{Right: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return a.toolbarButton(gtx, &a.btnSave, "Save", true)
 				})
 			}),
 			// Right: Mode Segmented Pill [Styled | Raw | Split]
@@ -482,7 +496,9 @@ func (a *App) layoutStatusBar(gtx layout.Context, d *doc.Document) layout.Dimens
 		)
 	}
 	statusTag := ""
-	if a.streaming {
+	if d != nil && d.Dirty {
+		statusTag = "● modified  ·  "
+	} else if a.streaming {
 		statusTag = "● STREAM  ·  "
 	} else if a.streamEOF {
 		statusTag = "EOF  ·  "

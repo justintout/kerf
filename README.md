@@ -74,6 +74,7 @@ kerf --print-default-config > ~/.config/kerf/config.toml
 | Key | Action |
 | :--- | :--- |
 | `Ctrl/Cmd+O` / `Ctrl/Cmd+Shift+O` | Open Markdown File(s) / Open Folder (native OS dialog) |
+| `Ctrl/Cmd+S` / `Ctrl/Cmd+Shift+S` | Save edits / Save As (live editable in Raw & Split views) |
 | `Ctrl/Cmd+,` | Edit `config.toml` in system editor (live hot-reloads on save) |
 | `Ctrl/Cmd+K` or `Ctrl/Cmd+P` | Open Command Palette (actions, themes, headings, files) |
 | `1` / `2` / `3` (`r` cycles) | Switch **Styled** / **Raw** / **Split** view |

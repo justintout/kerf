@@ -61,6 +61,9 @@ void installMacMenuBar(const char **themes, int themeCount) {
         addActionItem(fileMenu, @"Open File…", @"o", NSEventModifierFlagCommand, 1, nil);
         addActionItem(fileMenu, @"Open Folder…", @"o", NSEventModifierFlagCommand | NSEventModifierFlagShift, 2, nil);
         [fileMenu addItem:[NSMenuItem separatorItem]];
+        addActionItem(fileMenu, @"Save", @"s", NSEventModifierFlagCommand, 19, nil);
+        addActionItem(fileMenu, @"Save As…", @"s", NSEventModifierFlagCommand | NSEventModifierFlagShift, 20, nil);
+        [fileMenu addItem:[NSMenuItem separatorItem]];
         addActionItem(fileMenu, @"Reload Document", @"r", NSEventModifierFlagCommand, 5, nil);
         addActionItem(fileMenu, @"Close Tab", @"w", NSEventModifierFlagCommand, 4, nil);
         [fileItem setSubmenu:fileMenu];

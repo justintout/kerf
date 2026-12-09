@@ -74,6 +74,43 @@ func (a *App) handleKeys(gtx layout.Context) {
 		}
 		return
 	}
+	// When the raw Markdown editor is focused (in Raw or Split view), only intercept
+	// Escape and non-editing app shortcuts so typing, Enter, arrows, and Cmd/Ctrl+A/C/V/X/Z
+	// flow straight into widget.Editor without interference.
+	if !a.helpOpen && !a.themeMenuOpen && !a.appMenuOpen && (a.mode == config.ModeRaw || a.mode == config.ModeSplit) && gtx.Focused(&a.rawEditor) {
+		for {
+			ev, ok := gtx.Event(
+				key.Filter{Name: key.NameEscape},
+				key.Filter{Name: "S", Required: key.ModShortcut, Optional: key.ModShift},
+				key.Filter{Name: "O", Required: key.ModShortcut, Optional: key.ModShift},
+				key.Filter{Name: ",", Required: key.ModShortcut},
+				key.Filter{Name: "K", Required: key.ModShortcut},
+				key.Filter{Name: "P", Required: key.ModShortcut},
+				key.Filter{Name: "F", Required: key.ModShortcut},
+				key.Filter{Name: "W", Required: key.ModShortcut},
+				key.Filter{Name: "R", Required: key.ModShortcut},
+				key.Filter{Name: "B", Required: key.ModShortcut},
+				key.Filter{Name: "1", Required: key.ModShortcut},
+				key.Filter{Name: "2", Required: key.ModShortcut},
+				key.Filter{Name: "3", Required: key.ModShortcut},
+			)
+			if !ok {
+				break
+			}
+			ke, ok := ev.(key.Event)
+			if !ok || ke.State != key.Press {
+				continue
+			}
+			if ke.Name == key.NameEscape {
+				gtx.Execute(key.FocusCmd{Tag: &a.rootKeyTag})
+				continue
+			}
+			if ke.Modifiers.Contain(key.ModShortcut) {
+				a.handleShortcutKey(ke)
+			}
+		}
+		return
+	}
 
 	for {
 		ev, ok := gtx.Event(
@@ -86,6 +123,7 @@ func (a *App) handleKeys(gtx layout.Context) {
 			key.Filter{Name: "P", Required: key.ModShortcut},
 			key.Filter{Name: "F", Required: key.ModShortcut},
 			key.Filter{Name: "O", Required: key.ModShortcut, Optional: key.ModShift},
+			key.Filter{Name: "S", Required: key.ModShortcut, Optional: key.ModShift},
 			key.Filter{Name: ",", Required: key.ModShortcut},
 			key.Filter{Name: "W", Required: key.ModShortcut},
 			key.Filter{Name: "R", Required: key.ModShortcut},
@@ -234,47 +272,7 @@ func (a *App) handleKeys(gtx layout.Context) {
 				a.docSel.SelectAll(a.ws.ActiveDoc())
 				continue
 			}
-			a.closePopovers()
-			switch ke.Name {
-			case "O":
-				if ke.Modifiers.Contain(key.ModShift) {
-					a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenFolder})
-				} else {
-					a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenFiles})
-				}
-			case ",":
-				a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenConfig})
-			case "K", "P":
-				a.openPalette()
-			case "F":
-				a.openSearch()
-			case "W":
-				a.dispatchAction(platform.MenuEvent{Action: platform.ActionCloseTab})
-			case "R":
-				a.reloadActiveDoc()
-			case "B":
-				a.showFiles = !a.showFiles
-			case "1":
-				a.mode = config.ModeStyled
-			case "2":
-				a.mode = config.ModeRaw
-			case "3":
-				a.mode = config.ModeSplit
-			case "+", "=":
-				a.adjustFontSize(1.5)
-			case "-":
-				a.adjustFontSize(-1.5)
-			case "0":
-				a.resetFontSize()
-			}
-			continue
-		}
-
-		// Don't hijack single-letter keys if the raw editor is currently focused
-		if a.mode == config.ModeRaw && gtx.Focused(&a.rawEditor) {
-			if ke.Name == key.NameEscape {
-				gtx.Execute(key.FocusCmd{Tag: &a.rootKeyTag})
-			}
+			a.handleShortcutKey(ke)
 			continue
 		}
 
@@ -388,5 +386,47 @@ func (a *App) handleKeys(gtx layout.Context) {
 				}
 			}
 		}
+	}
+}
+
+func (a *App) handleShortcutKey(ke key.Event) {
+	a.closePopovers()
+	switch ke.Name {
+	case "S":
+		if ke.Modifiers.Contain(key.ModShift) {
+			a.dispatchAction(platform.MenuEvent{Action: platform.ActionSaveAs})
+		} else {
+			a.dispatchAction(platform.MenuEvent{Action: platform.ActionSave})
+		}
+	case "O":
+		if ke.Modifiers.Contain(key.ModShift) {
+			a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenFolder})
+		} else {
+			a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenFiles})
+		}
+	case ",":
+		a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenConfig})
+	case "K", "P":
+		a.openPalette()
+	case "F":
+		a.openSearch()
+	case "W":
+		a.dispatchAction(platform.MenuEvent{Action: platform.ActionCloseTab})
+	case "R":
+		a.reloadActiveDoc()
+	case "B":
+		a.showFiles = !a.showFiles
+	case "1":
+		a.mode = config.ModeStyled
+	case "2":
+		a.mode = config.ModeRaw
+	case "3":
+		a.mode = config.ModeSplit
+	case "+", "=":
+		a.adjustFontSize(1.5)
+	case "-":
+		a.adjustFontSize(-1.5)
+	case "0":
+		a.resetFontSize()
 	}
 }

@@ -9,13 +9,19 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
+	"gioui.org/widget"
 	"github.com/justintout/kerf/internal/config"
 	"github.com/justintout/kerf/internal/doc"
 )
 
-// syncRawEditor keeps the read-only Gio Editor in sync with the active Document buffer.
-// Because widget.Editor already supports selection, clipboard copy, and caret navigation,
-// toggling ReadOnly=false in a future release transitions kerf directly into an editor.
+func rawDocKey(d *doc.Document) string {
+	if d == nil {
+		return ""
+	}
+	return fmt.Sprintf("%s|%d", d.ID, d.Revision)
+}
+
+// syncRawEditor keeps the Gio Editor in sync with the active Document buffer.
 func (a *App) syncRawEditor(d *doc.Document) {
 	if d == nil {
 		if a.rawDocID != "" {
@@ -24,7 +30,7 @@ func (a *App) syncRawEditor(d *doc.Document) {
 		}
 		return
 	}
-	key := fmt.Sprintf("%s|%d|%d", d.ID, d.Buffer.Len(), d.ModTime.UnixNano())
+	key := rawDocKey(d)
 	if a.rawDocID == key {
 		return
 	}
@@ -42,13 +48,26 @@ func (a *App) layoutRawView(gtx layout.Context, d *doc.Document) layout.Dimensio
 	fillRect(gtx.Ops, image.Rect(0, 0, gtx.Constraints.Max.X, gtx.Constraints.Max.Y), th.Bg)
 
 	monoSz := unit.Sp(cfg.Typography.CodeFontSize)
-	a.rawEditor.ReadOnly = true
+	// Allow live editing in Raw and Split views (stay read-only only while stdin is actively streaming).
+	a.rawEditor.ReadOnly = a.streaming
 	a.rawEditor.LineHeight = unit.Sp(cfg.Typography.CodeFontSize * 1.52)
 
-	// Drain editor events cleanly
+	edited := false
 	for {
-		if _, ok := a.rawEditor.Update(gtx); !ok {
+		ev, ok := a.rawEditor.Update(gtx)
+		if !ok {
 			break
+		}
+		if _, isChange := ev.(widget.ChangeEvent); isChange && !a.rawEditor.ReadOnly {
+			edited = true
+		}
+	}
+	if edited {
+		d.UpdateContent([]byte(a.rawEditor.Text()))
+		a.rawDocID = rawDocKey(d)
+		a.updateWindowTitle("")
+		if a.searchOpen {
+			a.refreshSearch()
 		}
 	}
 
@@ -104,8 +123,8 @@ func (a *App) layoutSplitView(gtx layout.Context, d *doc.Document) layout.Dimens
 	}
 	th := a.theme
 
-	// Sync raw caret line when styled scroll position moves (using SourceRange!)
-	if a.cfg.Behavior.SyncSplit && len(d.Blocks) > 0 {
+	// Sync raw caret line when styled scroll position moves (skip while actively editing raw).
+	if a.cfg.Behavior.SyncSplit && len(d.Blocks) > 0 && !gtx.Focused(&a.rawEditor) {
 		first := a.styledList.Position.First
 		if first >= 0 && first < len(d.Blocks) && first != a.lastSyncedBlock {
 			a.lastSyncedBlock = first

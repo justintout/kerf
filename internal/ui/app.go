@@ -80,6 +80,7 @@ type App struct {
 	// Toolbar & welcome clickables
 	btnAppMenu       widget.Clickable
 	btnOpenQuick     widget.Clickable
+	btnSave          widget.Clickable
 	btnFiles         widget.Clickable
 	btnOutline       widget.Clickable
 	btnSearch        widget.Clickable
@@ -132,6 +133,7 @@ type App struct {
 	// Misc runtime feedback
 	statusNotice       string
 	statusNoticeUntil  time.Time
+	lastSelfSave       map[string]time.Time
 	copyActiveMarkdown bool
 	rootKeyTag         int
 	rootPressTag       int
@@ -157,6 +159,7 @@ func NewApp(cfg config.Config, ws *doc.Workspace, opts LaunchOptions) *App {
 		codeStates:      newCodeStatePool(),
 		mermaidStates:   newMermaidPool(),
 		checkboxClicks:  make(map[uint64]*widget.Clickable),
+		lastSelfSave:    make(map[string]time.Time),
 		review:          newReviewState(opts.ReviewMode),
 		follow:          opts.Follow,
 		actions:         make(chan func(), 64),
@@ -282,12 +285,20 @@ func (a *App) startBackgroundServices() {
 						a.reloadConfig()
 					case watch.KindFile:
 						if a.cfg.Behavior.Watch {
+							if t, ok := a.lastSelfSave[evCopy.Path]; ok && time.Since(t) < 600*time.Millisecond {
+								return
+							}
+							if tab := a.ws.FindTabByPath(evCopy.Path); tab != nil && tab.Dirty {
+								a.notify("Changed on disk (unsaved edits kept)")
+								return
+							}
 							if _, ok, err := a.ws.ReloadFile(evCopy.Path); err == nil && ok {
 								a.rawDocID = ""
 								if a.follow {
 									a.scrollToBottom()
 								}
 								a.refreshSearch()
+								a.updateWindowTitle("")
 								a.notify("Reloaded " + filepath.Base(evCopy.Path))
 							}
 						}
@@ -385,6 +396,10 @@ func (a *App) dispatchAction(ev platform.MenuEvent) {
 		}
 	case platform.ActionQuit:
 		a.shouldClose = true
+	case platform.ActionSave:
+		a.saveActiveDoc()
+	case platform.ActionSaveAs:
+		a.promptSaveAs()
 	}
 }
 
@@ -527,6 +542,10 @@ func (a *App) layout(gtx layout.Context) {
 	if a.btnOpenQuick.Clicked(gtx) || a.btnWelcomeFile.Clicked(gtx) {
 		a.closePopovers()
 		a.promptOpenFiles()
+	}
+	if a.btnSave.Clicked(gtx) {
+		a.closePopovers()
+		a.saveActiveDoc()
 	}
 	if a.btnWelcomeFolder.Clicked(gtx) {
 		a.closePopovers()
@@ -768,8 +787,66 @@ func (a *App) reloadActiveDoc() {
 	if _, ok, err := a.ws.ReloadFile(d.Path); err == nil && ok {
 		a.rawDocID = ""
 		a.refreshSearch()
+		a.updateWindowTitle("")
 		a.notify("Reloaded " + d.DisplayName())
 	}
+}
+
+func (a *App) saveActiveDoc() {
+	d := a.ws.ActiveDoc()
+	if d == nil {
+		return
+	}
+	if d.Path == "" {
+		a.promptSaveAs()
+		return
+	}
+	if err := d.Save(); err != nil {
+		a.notify("Save error: " + err.Error())
+		return
+	}
+	a.lastSelfSave[d.Path] = time.Now()
+	a.rawDocID = rawDocKey(d)
+	a.updateWindowTitle("")
+	a.notify("Saved " + d.DisplayName())
+}
+
+func (a *App) promptSaveAs() {
+	d := a.ws.ActiveDoc()
+	if d == nil || a.dialogOpen {
+		return
+	}
+	a.dialogOpen = true
+	dir := a.defaultDialogDir()
+	defName := d.DisplayName()
+	if defName == "" || defName == "Untitled" {
+		defName = "untitled.md"
+	} else if !doc.IsMarkdownExt(defName) {
+		defName += ".md"
+	}
+	targetDoc := d
+	go func() {
+		path, err := platform.SaveFile(dir, defName)
+		a.post(func() {
+			a.dialogOpen = false
+			if err != nil {
+				a.notify("Save error: " + err.Error())
+				return
+			}
+			if path == "" {
+				return
+			}
+			if err := targetDoc.SaveAs(path); err != nil {
+				a.notify("Save error: " + err.Error())
+				return
+			}
+			a.lastSelfSave[targetDoc.Path] = time.Now()
+			a.rawDocID = rawDocKey(targetDoc)
+			a.watchActivePaths()
+			a.updateWindowTitle("")
+			a.notify("Saved " + targetDoc.DisplayName())
+		})
+	}()
 }
 
 func (a *App) reloadConfig() {
@@ -844,7 +921,11 @@ func (a *App) updateWindowTitle(override string) {
 		return
 	}
 	if d := a.ws.ActiveDoc(); d != nil {
-		a.window.Option(app.Title(d.DisplayName() + " — kerf"))
+		prefix := ""
+		if d.Dirty {
+			prefix = "• "
+		}
+		a.window.Option(app.Title(prefix + d.DisplayName() + " — kerf"))
 	} else {
 		a.window.Option(app.Title("kerf"))
 	}

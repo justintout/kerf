@@ -25,6 +25,8 @@ func buildShortcutRows() []shortcutRow {
 		{Section: "Files & Window"},
 		{Keys: m + "O", Label: "Open Markdown file(s)"},
 		{Keys: m + "Shift+O", Label: "Open folder in file drawer"},
+		{Keys: m + "S", Label: "Save edits to disk"},
+		{Keys: m + "Shift+S", Label: "Save As…"},
 		{Keys: m + ",", Label: "Edit config.toml"},
 		{Keys: "R / " + m + "R", Label: "Reload active document"},
 		{Keys: m + "W", Label: "Close tab (or window if last)"},

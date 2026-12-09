@@ -141,6 +141,48 @@ func TestToggleTaskCheckboxPersistsToDisk(t *testing.T) {
 	}
 }
 
+func TestUpdateContentAndAtomicSave(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "notes.md")
+	if err := os.WriteFile(path, []byte("# Old\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	d, err := ParseFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Dirty {
+		t.Fatalf("expected freshly parsed doc to be clean")
+	}
+
+	d.UpdateContent([]byte("# Updated\n\nNew body.\n"))
+	if !d.Dirty || len(d.Outline) != 1 || d.Outline[0].Title != "Updated" {
+		t.Fatalf("expected dirty doc with updated outline, got dirty=%v outline=%+v", d.Dirty, d.Outline)
+	}
+	if err := d.Save(); err != nil {
+		t.Fatalf("Save failed: %v", err)
+	}
+	if d.Dirty {
+		t.Fatalf("expected doc to be clean after Save")
+	}
+	disk, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(disk) != "# Updated\n\nNew body.\n" {
+		t.Fatalf("unexpected saved content: %q", string(disk))
+	}
+
+	other := filepath.Join(dir, "copy.md")
+	d.UpdateContent([]byte("# Copy\n"))
+	if err := d.SaveAs(other); err != nil {
+		t.Fatalf("SaveAs failed: %v", err)
+	}
+	if d.Path != other || d.Title != "copy.md" || d.Dirty || d.IsVirtual {
+		t.Fatalf("unexpected SaveAs metadata: path=%q title=%q dirty=%v virtual=%v", d.Path, d.Title, d.Dirty, d.IsVirtual)
+	}
+}
+
 func BenchmarkParseLargeDocument(b *testing.B) {
 	large := []byte(strings.Repeat(sampleMD+"\n", 100))
 	b.ResetTimer()

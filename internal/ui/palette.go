@@ -40,6 +40,8 @@ func (a *App) buildPaletteItems(query string) []paletteItem {
 
 	add("File", "Open File…", modLabel()+"O", func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenFiles}) })
 	add("File", "Open Folder…", modLabel()+"Shift+O", func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenFolder}) })
+	add("File", "Save Document", modLabel()+"S", func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionSave}) })
+	add("File", "Save Document As…", modLabel()+"Shift+S", func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionSaveAs}) })
 	add("Config", "Edit config.toml…", modLabel()+",", func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenConfig}) })
 	add("View", "Mode: Styled", "1", func() { a.mode = config.ModeStyled })
 	add("View", "Mode: Raw Markdown", "2", func() { a.mode = config.ModeRaw })

@@ -183,6 +183,8 @@ type Document struct {
 	BaseDir   string // Directory used to resolve relative links and local images
 	Title     string // Display tab title
 	IsVirtual bool   // True for stdin or welcome screen
+	Dirty     bool   // True when edited in memory and not yet saved to disk
+	Revision  uint64 // Monotonic counter incremented on edits/saves/reloads
 	Buffer    *Buffer
 	Blocks    []Block
 	Outline   []OutlineItem

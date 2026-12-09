@@ -61,6 +61,45 @@ func OpenFolder(defaultDir string) (string, error) {
 	return dir, nil
 }
 
+// SaveFile opens the OS-native save file dialog filtered for Markdown files.
+// Returns ("", nil) if the user cancels the dialog.
+func SaveFile(defaultDir, defaultName string) (string, error) {
+	opts := []zenity.Option{
+		zenity.Title("Save Markdown File"),
+		zenity.ConfirmOverwrite(),
+		zenity.FileFilters{
+			{
+				Name:     "Markdown files",
+				Patterns: []string{"*.md", "*.markdown", "*.mdown", "*.mkd", "*.mdx"},
+				CaseFold: true,
+			},
+			{
+				Name:     "All files",
+				Patterns: []string{"*"},
+			},
+		},
+	}
+	if defaultDir != "" || defaultName != "" {
+		target := defaultName
+		if defaultDir != "" {
+			if defaultName != "" {
+				target = filepath.Join(filepath.Clean(defaultDir), defaultName)
+			} else {
+				target = filepath.Clean(defaultDir) + string(os.PathSeparator)
+			}
+		}
+		opts = append(opts, zenity.Filename(target))
+	}
+	path, err := zenity.SelectFileSave(opts...)
+	if err != nil {
+		if errors.Is(err, zenity.ErrCanceled) {
+			return "", nil
+		}
+		return "", err
+	}
+	return path, nil
+}
+
 // EnsureConfigFile guarantees that config.toml exists on disk, creating it with
 // documented defaults if missing, and returns its absolute path.
 func EnsureConfigFile(path string) (string, error) {
