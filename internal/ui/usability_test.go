@@ -3,7 +3,9 @@ package ui
 import (
 	"fmt"
 	"image"
+	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +19,8 @@ import (
 	"gioui.org/unit"
 	"github.com/justintout/kerf/internal/config"
 	"github.com/justintout/kerf/internal/doc"
+	"github.com/justintout/kerf/internal/ipc"
+	"github.com/justintout/kerf/internal/platform"
 )
 
 type uiHarness struct {
@@ -327,5 +331,306 @@ func TestWelcomeEmptyState(t *testing.T) {
 	h.frame(1020, 760, 2)
 	if h.app.styledViewport.Dx() <= 0 || h.app.styledViewport.Dy() <= 0 {
 		t.Fatalf("expected non-empty viewport on welcome screen, got %v", h.app.styledViewport)
+	}
+}
+
+func TestRawEditingAndAtomicSave(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "notes.md")
+	if err := os.WriteFile(path, []byte("# Initial\n\nBody.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ws := doc.NewWorkspace()
+	if _, err := ws.OpenFile(path); err != nil {
+		t.Fatal(err)
+	}
+
+	h := newTestHarness(ws, LaunchOptions{})
+	h.app.mode = config.ModeRaw
+	h.frame(1020, 760, 1)
+
+	// Simulate typing into the raw editor and verify dirty state + Save shortcut.
+	h.app.rawEditor.SetText("# Updated Heading\n\nSaved from raw editor.\n")
+	h.frame(1020, 760, 1)
+	d := ws.ActiveDoc()
+	if !d.Dirty {
+		t.Fatalf("expected document to become Dirty after rawEditor change")
+	}
+
+	h.pressKey("S", key.ModShortcut, 1020, 760)
+	if d.Dirty {
+		t.Fatalf("expected Dirty=false after ModShortcut+S")
+	}
+	disk, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(disk), "Saved from raw editor.") {
+		t.Fatalf("expected edited text on disk, got %q", string(disk))
+	}
+}
+
+func TestNativeConfigEditingAndHotReload(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.toml")
+	ws := doc.NewWorkspace()
+	h := newTestHarness(ws, LaunchOptions{ConfigPath: cfgPath})
+	h.frame(1020, 760, 1)
+
+	// Cmd+, opens config.toml natively inside a tab in Raw mode.
+	h.app.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenConfig})
+	if h.app.mode != config.ModeRaw {
+		t.Fatalf("expected ModeRaw when opening config.toml, got %v", h.app.mode)
+	}
+	if d := ws.ActiveDoc(); d == nil || d.Path != cfgPath {
+		t.Fatalf("expected active tab to be %s, got %+v", cfgPath, d)
+	}
+	h.frame(1020, 760, 1)
+
+	// Invalid TOML reports an error notice without clobbering the active theme.
+	h.app.rawEditor.SetText("theme = [broken toml\n")
+	h.frame(1020, 760, 1)
+	h.app.saveActiveDoc()
+	if !strings.HasPrefix(h.app.statusNotice, "Config error:") {
+		t.Fatalf("expected Config error notice on invalid TOML, got %q", h.app.statusNotice)
+	}
+	if h.app.theme.Name != "obsidian-ink" {
+		t.Fatalf("invalid TOML should preserve active theme, got %q", h.app.theme.Name)
+	}
+
+	// Valid TOML hot-reloads theme and typography immediately on save.
+	h.app.rawEditor.SetText("theme = \"gruvbox-dark\"\n\n[typography]\nfont_size = 18\n")
+	h.frame(1020, 760, 1)
+	h.app.saveActiveDoc()
+	if h.app.theme.Name != "gruvbox-dark" || h.app.defaultSize != 18 {
+		t.Fatalf("expected live reload to gruvbox-dark + 18sp, got theme=%q size=%v", h.app.theme.Name, h.app.defaultSize)
+	}
+}
+
+func TestInteractiveCheckboxToggleOnDisk(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "tasks.md")
+	if err := os.WriteFile(path, []byte("# Tasks\n\n- [ ] Ship accessibility\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ws := doc.NewWorkspace()
+	d, err := ws.OpenFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := newTestHarness(ws, LaunchOptions{})
+	h.frame(1020, 760, 1)
+
+	// Find the first task item offset and toggle it.
+	offset := -1
+	for _, blk := range d.Blocks {
+		for _, it := range blk.Items {
+			if it.IsTask {
+				offset = it.CheckOffset
+			}
+		}
+	}
+	if offset < 0 {
+		t.Fatalf("expected task checkbox offset in parsed blocks")
+	}
+	checked, err := d.ToggleTaskCheckbox(offset)
+	if err != nil || !checked {
+		t.Fatalf("ToggleTaskCheckbox failed: checked=%v err=%v", checked, err)
+	}
+	h.frame(1020, 760, 1)
+
+	disk, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(disk), "- [x] Ship accessibility") {
+		t.Fatalf("expected checked box on disk, got %q", string(disk))
+	}
+}
+
+func TestTabLifecycleAndKeyboardSwitching(t *testing.T) {
+	dir := t.TempDir()
+	p1 := filepath.Join(dir, "one.md")
+	p2 := filepath.Join(dir, "two.md")
+	p3 := filepath.Join(dir, "three.md")
+	for _, p := range []string{p1, p2, p3} {
+		if err := os.WriteFile(p, []byte("# "+filepath.Base(p)+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	ws := doc.NewWorkspace()
+	h := newTestHarness(ws, LaunchOptions{})
+	h.app.openFileTab(p1)
+	h.app.openFileTab(p2)
+	h.app.openFileTab(p3)
+	// Re-opening p1 must focus tab 0 instead of creating a duplicate tab.
+	h.app.openFileTab(p1)
+	if len(ws.Tabs) != 3 || ws.Active != 0 {
+		t.Fatalf("expected 3 deduplicated tabs with active=0, got len=%d active=%d", len(ws.Tabs), ws.Active)
+	}
+	h.frame(1020, 760, 1)
+
+	// Switch tabs with Cmd/Ctrl+Shift+] and Ctrl+Tab, then back with Cmd/Ctrl+Shift+[.
+	h.pressKey("]", key.ModShortcut|key.ModShift, 1020, 760)
+	if ws.Active != 1 {
+		t.Fatalf("expected active tab 1 after ModShortcut+Shift+], got %d", ws.Active)
+	}
+	h.pressKey(key.NameTab, key.ModCtrl, 1020, 760)
+	if ws.Active != 2 {
+		t.Fatalf("expected active tab 2 after Ctrl+Tab, got %d", ws.Active)
+	}
+	h.pressKey("[", key.ModShortcut|key.ModShift, 1020, 760)
+	if ws.Active != 1 {
+		t.Fatalf("expected active tab 1 after ModShortcut+Shift+[, got %d", ws.Active)
+	}
+
+	// Close tabs with ModShortcut+W until last tab sets shouldClose.
+	h.pressKey("W", key.ModShortcut, 1020, 760)
+	if len(ws.Tabs) != 2 {
+		t.Fatalf("expected 2 tabs after ModShortcut+W, got %d", len(ws.Tabs))
+	}
+	h.pressKey("W", key.ModShortcut, 1020, 760)
+	h.pressKey("W", key.ModShortcut, 1020, 760)
+	if !h.app.shouldClose {
+		t.Fatalf("expected closing last tab via ModShortcut+W to mark shouldClose=true")
+	}
+}
+
+func TestIPCReuseAndLiveStdinStream(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "ipc.md")
+	if err := os.WriteFile(path, []byte("# Top\n\nIntro.\n\n## Target Section\n\nDetails.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	ws := doc.NewWorkspace()
+	h := newTestHarness(ws, LaunchOptions{Follow: true})
+	h.app.applyIPCRequest(ipc.OpenRequest{
+		Paths:  []string{path},
+		Mode:   "split",
+		Theme:  "tokyo-night",
+		Anchor: "#target-section",
+	})
+	h.frame(1020, 760, 1)
+	if h.app.mode != config.ModeSplit || h.app.theme.Name != "tokyo-night" {
+		t.Fatalf("IPC request did not apply mode/theme: mode=%v theme=%q", h.app.mode, h.app.theme.Name)
+	}
+	if ws.ActiveDoc() == nil || ws.ActiveDoc().Path != path {
+		t.Fatalf("IPC request did not open file %s", path)
+	}
+
+	// Live incremental stdin streaming via io.Pipe.
+	pr, pw := io.Pipe()
+	h.app.startStdinStream(pr, "stream.md")
+	_, _ = pw.Write([]byte("# Live Stream\n\nChunk 1\n"))
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		h.app.drainActions()
+		if h.app.streaming && ws.ActiveDoc() != nil && strings.Contains(ws.ActiveDoc().Buffer.String(), "Chunk 1") {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	h.app.mode = config.ModeRaw
+	h.frame(1020, 760, 1)
+	if !h.app.streaming || !h.app.rawEditor.ReadOnly {
+		t.Fatalf("expected streaming=true and rawEditor.ReadOnly=true before EOF")
+	}
+
+	_, _ = pw.Write([]byte("\nChunk 2\n"))
+	_ = pw.Close()
+	deadline = time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		h.app.drainActions()
+		if h.app.streamEOF {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	h.frame(1020, 760, 1)
+	if !h.app.streamEOF || h.app.streaming || !strings.Contains(ws.ActiveDoc().Buffer.String(), "Chunk 2") {
+		t.Fatalf("expected clean EOF with Chunk 2, streaming=%v eof=%v", h.app.streaming, h.app.streamEOF)
+	}
+}
+
+func TestZoomClampingSearchAndKeyboardMenus(t *testing.T) {
+	ws := doc.NewWorkspace()
+	ws.OpenVirtual("z", "zoom.md", []byte("# One\n\nalpha bravo\n\n## Two\n\nalpha charlie\n"))
+	h := newTestHarness(ws, LaunchOptions{})
+	h.frame(1020, 760, 1)
+
+	// Zoom clamping across extreme repeated presses (WCAG 200%+ zoom support, safely clamped).
+	for i := 0; i < 30; i++ {
+		h.pressKey("+", 0, 1020, 760)
+	}
+	if h.app.cfg.Typography.FontSize > 48 || h.app.cfg.Typography.FontSize < 30 {
+		t.Fatalf("unexpected upper zoom clamp: %v", h.app.cfg.Typography.FontSize)
+	}
+	// Verify rendering at maximum 48sp zoom on a narrow viewport stays stable.
+	h.frame(420, 280, 1)
+	for i := 0; i < 35; i++ {
+		h.pressKey("-", 0, 1020, 760)
+	}
+	if h.app.cfg.Typography.FontSize < 9 || h.app.cfg.Typography.FontSize > 14 {
+		t.Fatalf("unexpected lower zoom clamp: %v", h.app.cfg.Typography.FontSize)
+	}
+	h.pressKey("0", 0, 1020, 760)
+	if h.app.cfg.Typography.FontSize != h.app.defaultSize {
+		t.Fatalf("expected zoom reset to %v, got %v", h.app.defaultSize, h.app.cfg.Typography.FontSize)
+	}
+
+	// Search cycling (n / N) and 0-match safety.
+	h.pressKey("/", 0, 1020, 760)
+	h.typeText("alpha", 1020, 760)
+	if len(h.app.searchMatches) < 2 {
+		t.Fatalf("expected >=2 matches for 'alpha', got %d", len(h.app.searchMatches))
+	}
+	h.pressKey(key.NameEscape, 0, 1020, 760)
+	h.pressKey("N", 0, 1020, 760)
+	h.pressKey("N", key.ModShift, 1020, 760)
+
+	h.pressKey("/", 0, 1020, 760)
+	h.typeText("zzzz-no-match", 1020, 760)
+	if len(h.app.searchMatches) != 0 {
+		t.Fatalf("expected 0 matches for nonexistent query, got %d", len(h.app.searchMatches))
+	}
+	h.pressKey(key.NameEscape, 0, 1020, 760)
+
+	// Theme Menu keyboard navigation (t -> Down -> Enter).
+	h.pressKey("T", 0, 1020, 760)
+	if !h.app.themeMenuOpen {
+		t.Fatalf("expected theme menu open on 'T'")
+	}
+	h.pressKey(key.NameDownArrow, 0, 1020, 760)
+	h.pressKey(key.NameReturn, 0, 1020, 760)
+	if h.app.themeMenuOpen || h.app.theme.Name != config.BuiltinThemeNames[1] {
+		t.Fatalf("expected keyboard theme selection %q, got open=%v theme=%q",
+			config.BuiltinThemeNames[1], h.app.themeMenuOpen, h.app.theme.Name)
+	}
+
+	// App Menu keyboard navigation: open via hamburger click, navigate Down to "Toggle TOC Outline", Enter.
+	h.click(22, 20, 1020, 760)
+	if !h.app.appMenuOpen {
+		t.Fatalf("expected app menu open after hamburger click")
+	}
+	actions := h.app.appMenuActions()
+	targetIdx := -1
+	for i, a := range actions {
+		if a.Label == "Toggle TOC Outline" {
+			targetIdx = i
+			break
+		}
+	}
+	if targetIdx < 0 {
+		t.Fatalf("Toggle TOC Outline not found in app menu")
+	}
+	for i := 0; i < targetIdx; i++ {
+		h.pressKey(key.NameDownArrow, 0, 1020, 760)
+	}
+	h.pressKey(key.NameReturn, 0, 1020, 760)
+	if h.app.appMenuOpen || !h.app.showOutline {
+		t.Fatalf("expected App Menu keyboard Enter to toggle TOC outline (open=%v showOutline=%v)",
+			h.app.appMenuOpen, h.app.showOutline)
 	}
 }

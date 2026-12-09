@@ -112,6 +112,7 @@ type App struct {
 	themeMenuOpen bool
 	themeMenuIdx  int
 	appMenuOpen   bool
+	appMenuIdx    int
 
 	// Overlays
 	paletteOpen      bool
@@ -618,6 +619,7 @@ func (a *App) layout(gtx layout.Context) {
 	// Process toolbar & welcome clicks
 	if a.btnAppMenu.Clicked(gtx) {
 		a.appMenuOpen = !a.appMenuOpen
+		a.appMenuIdx = 0
 		a.themeMenuOpen = false
 	}
 	if a.btnOpenQuick.Clicked(gtx) || a.btnWelcomeFile.Clicked(gtx) {
@@ -851,6 +853,18 @@ func (a *App) selectTab(idx int) {
 	a.styledList.Position.Offset = 0
 	a.updateWindowTitle("")
 	a.refreshSearch()
+}
+
+func (a *App) cycleTab(delta int) {
+	n := len(a.ws.Tabs)
+	if n <= 1 {
+		return
+	}
+	next := (a.ws.Active + delta) % n
+	if next < 0 {
+		next += n
+	}
+	a.selectTab(next)
 }
 
 func (a *App) reloadActiveDoc() {

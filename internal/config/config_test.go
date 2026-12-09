@@ -1,6 +1,8 @@
 package config
 
 import (
+	"image/color"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -82,5 +84,60 @@ func TestLoadMissingReturnsDefault(t *testing.T) {
 	}
 	if cfg.Theme != "obsidian-ink" || cfg.Typography.FontSize != 15 {
 		t.Fatalf("unexpected defaults: %+v", cfg)
+	}
+}
+
+func TestBuiltinThemesWCAGAA(t *testing.T) {
+	relLum := func(c color.NRGBA) float64 {
+		lin := func(v uint8) float64 {
+			x := float64(v) / 255.0
+			if x <= 0.03928 {
+				return x / 12.92
+			}
+			return math.Pow((x+0.055)/1.055, 2.4)
+		}
+		return 0.2126*lin(c.R) + 0.7152*lin(c.G) + 0.0722*lin(c.B)
+	}
+	contrast := func(a, b color.NRGBA) float64 {
+		l1, l2 := relLum(a), relLum(b)
+		if l1 < l2 {
+			l1, l2 = l2, l1
+		}
+		return (l1 + 0.05) / (l2 + 0.05)
+	}
+	blend := func(fg, bg color.NRGBA, alpha uint8) color.NRGBA {
+		a := float64(alpha) / 255.0
+		return color.NRGBA{
+			R: uint8(math.Round(float64(fg.R)*a + float64(bg.R)*(1-a))),
+			G: uint8(math.Round(float64(fg.G)*a + float64(bg.G)*(1-a))),
+			B: uint8(math.Round(float64(fg.B)*a + float64(bg.B)*(1-a))),
+			A: 0xff,
+		}
+	}
+
+	for _, name := range BuiltinThemeNames {
+		th, ok := BuiltinTheme(name)
+		if !ok {
+			t.Fatalf("missing builtin theme %q", name)
+		}
+		tonalBg := blend(th.Accent, th.BgSubtle, 46)
+		pairs := []struct {
+			label string
+			fg    color.NRGBA
+			bg    color.NRGBA
+		}{
+			{"Fg/Bg", th.Fg, th.Bg},
+			{"FgHeading/Bg", th.FgHeading, th.Bg},
+			{"FgMuted/Bg", th.FgMuted, th.Bg},
+			{"FgMuted/BgElevated", th.FgMuted, th.BgElevated},
+			{"Accent/Bg", th.Accent, th.Bg},
+			{"AccentFg/Accent", th.AccentFg, th.Accent},
+			{"FgHeading/TonalPill", th.FgHeading, tonalBg},
+		}
+		for _, p := range pairs {
+			if ratio := contrast(p.fg, p.bg); ratio < 4.5 {
+				t.Errorf("theme %q pair %s contrast %.2f < 4.50 (WCAG AA)", name, p.label, ratio)
+			}
+		}
 	}
 }

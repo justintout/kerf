@@ -95,6 +95,9 @@ func (a *App) handleKeys(gtx layout.Context) {
 				key.Filter{Name: "1", Required: key.ModShortcut},
 				key.Filter{Name: "2", Required: key.ModShortcut},
 				key.Filter{Name: "3", Required: key.ModShortcut},
+				key.Filter{Name: "[", Required: key.ModShortcut | key.ModShift},
+				key.Filter{Name: "]", Required: key.ModShortcut | key.ModShift},
+				key.Filter{Name: key.NameTab, Required: key.ModCtrl, Optional: key.ModShift},
 			)
 			if !ok {
 				break
@@ -105,6 +108,14 @@ func (a *App) handleKeys(gtx layout.Context) {
 			}
 			if ke.Name == key.NameEscape {
 				gtx.Execute(key.FocusCmd{Tag: &a.rootKeyTag})
+				continue
+			}
+			if ke.Name == key.NameTab && ke.Modifiers.Contain(key.ModCtrl) {
+				if ke.Modifiers.Contain(key.ModShift) {
+					a.cycleTab(-1)
+				} else {
+					a.cycleTab(1)
+				}
 				continue
 			}
 			if ke.Modifiers.Contain(key.ModShortcut) {
@@ -133,6 +144,9 @@ func (a *App) handleKeys(gtx layout.Context) {
 			key.Filter{Name: "1", Required: key.ModShortcut},
 			key.Filter{Name: "2", Required: key.ModShortcut},
 			key.Filter{Name: "3", Required: key.ModShortcut},
+			key.Filter{Name: "[", Required: key.ModShortcut | key.ModShift},
+			key.Filter{Name: "]", Required: key.ModShortcut | key.ModShift},
+			key.Filter{Name: key.NameTab, Required: key.ModCtrl, Optional: key.ModShift},
 			key.Filter{Name: "+", Required: key.ModShortcut},
 			key.Filter{Name: "=", Required: key.ModShortcut},
 			key.Filter{Name: "-", Required: key.ModShortcut},
@@ -225,12 +239,28 @@ func (a *App) handleKeys(gtx layout.Context) {
 			continue
 		}
 
-		// 2. App menu popover dismiss
+		// 2. App menu popover keyboard navigation & dismiss
 		if a.appMenuOpen {
-			if ke.Name == key.NameEscape {
+			actions := a.appMenuActions()
+			switch ke.Name {
+			case key.NameEscape:
 				a.appMenuOpen = false
-				continue
+			case key.NameUpArrow, "K":
+				if a.appMenuIdx > 0 {
+					a.appMenuIdx--
+				}
+			case key.NameDownArrow, "J":
+				if a.appMenuIdx+1 < len(actions) {
+					a.appMenuIdx++
+				}
+			case key.NameReturn, key.NameEnter:
+				if a.appMenuIdx >= 0 && a.appMenuIdx < len(actions) {
+					act := actions[a.appMenuIdx]
+					a.appMenuOpen = false
+					act.Run()
+				}
 			}
+			continue
 		}
 
 		// 3. Command palette navigation
@@ -260,6 +290,16 @@ func (a *App) handleKeys(gtx layout.Context) {
 			if ke.Modifiers.Contain(key.ModShortcut) && ke.Name == "K" {
 				a.openPalette()
 				continue
+			}
+			continue
+		}
+
+		// 4b. Ctrl+Tab / Ctrl+Shift+Tab cycles open tabs regardless of OS
+		if ke.Name == key.NameTab && ke.Modifiers.Contain(key.ModCtrl) {
+			if ke.Modifiers.Contain(key.ModShift) {
+				a.cycleTab(-1)
+			} else {
+				a.cycleTab(1)
 			}
 			continue
 		}
@@ -424,6 +464,14 @@ func (a *App) handleShortcutKey(ke key.Event) {
 		a.mode = config.ModeRaw
 	case "3":
 		a.mode = config.ModeSplit
+	case "[":
+		if ke.Modifiers.Contain(key.ModShift) {
+			a.cycleTab(-1)
+		}
+	case "]":
+		if ke.Modifiers.Contain(key.ModShift) {
+			a.cycleTab(1)
+		}
 	case "+", "=":
 		a.adjustFontSize(1.5)
 	case "-":

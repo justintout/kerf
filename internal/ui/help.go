@@ -29,6 +29,7 @@ func buildShortcutRows() []shortcutRow {
 		{Keys: m + "Shift+S", Label: "Save As…"},
 		{Keys: m + ",", Label: "Edit config.toml"},
 		{Keys: "R / " + m + "R", Label: "Reload active document"},
+		{Keys: m + "Shift+[ / ]", Label: "Previous / next open tab"},
 		{Keys: m + "W", Label: "Close tab (or window if last)"},
 		{Keys: "q", Label: "Quit kerf (Esc with --quit-on-esc)"},
 

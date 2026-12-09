@@ -8,6 +8,7 @@ import (
 
 	"gioui.org/f32"
 	"gioui.org/font"
+	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -182,6 +183,9 @@ func (a *App) layoutFlushTab(gtx layout.Context, i, tabTop, tabH int, minimal bo
 						lgtx := gtx
 						lgtx.Constraints.Max.X = gtx.Dp(180)
 						return clk.Layout(lgtx, func(gtx layout.Context) layout.Dimensions {
+							semantic.Button.Add(gtx.Ops)
+							semantic.LabelOp("Tab " + tab.DisplayName()).Add(gtx.Ops)
+							semantic.SelectedOp(active).Add(gtx.Ops)
 							return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Body(w, font.Regular), unit.Sp(12), fg, tab.DisplayName())
 						})
 					}),
@@ -192,6 +196,8 @@ func (a *App) layoutFlushTab(gtx layout.Context, i, tabTop, tabH int, minimal bo
 						return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 							sz := gtx.Dp(14)
 							return closeClk.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								semantic.Button.Add(gtx.Ops)
+								semantic.LabelOp("Close " + tab.DisplayName()).Add(gtx.Ops)
 								if active || hovered {
 									col := config.WithAlpha(th.FgMuted, 170)
 									if closeClk.Hovered() {
@@ -247,6 +253,8 @@ func (a *App) plusButton(gtx layout.Context, clk *widget.Clickable) layout.Dimen
 	th := a.theme
 	sz := gtx.Dp(24)
 	return clk.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		semantic.Button.Add(gtx.Ops)
+		semantic.LabelOp("Open file").Add(gtx.Ops)
 		r := image.Rect(0, 0, sz, sz)
 		col := th.FgMuted
 		if clk.Hovered() {
@@ -299,12 +307,15 @@ func (a *App) layoutModePill(gtx layout.Context) layout.Dimensions {
 func (a *App) pillSegment(gtx layout.Context, clk *widget.Clickable, label string, active bool) layout.Dimensions {
 	th := a.theme
 	return clk.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		semantic.RadioButton.Add(gtx.Ops)
+		semantic.LabelOp(label + " view").Add(gtx.Ops)
+		semantic.SelectedOp(active).Add(gtx.Ops)
 		m := op.Record(gtx.Ops)
 		d := layout.Inset{Top: unit.Dp(3), Bottom: unit.Dp(3), Left: unit.Dp(9), Right: unit.Dp(9)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			fg := th.FgMuted
 			w := font.Medium
 			if active {
-				fg = th.Accent
+				fg = th.FgHeading
 				w = font.SemiBold
 			} else if clk.Hovered() {
 				fg = th.Fg
@@ -325,15 +336,20 @@ func (a *App) pillSegment(gtx layout.Context, clk *widget.Clickable, label strin
 func (a *App) toolbarButton(gtx layout.Context, clk *widget.Clickable, label string, active bool) layout.Dimensions {
 	th := a.theme
 	return clk.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		semantic.Button.Add(gtx.Ops)
+		semantic.LabelOp(label).Add(gtx.Ops)
+		semantic.SelectedOp(active).Add(gtx.Ops)
 		m := op.Record(gtx.Ops)
 		d := layout.Inset{Top: unit.Dp(5), Bottom: unit.Dp(5), Left: unit.Dp(8), Right: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			fg := th.FgMuted
+			w := font.Medium
 			if active {
-				fg = th.Accent
+				fg = th.FgHeading
+				w = font.SemiBold
 			} else if clk.Hovered() {
 				fg = th.Fg
 			}
-			return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Body(font.Medium, font.Regular), unit.Sp(11.5), fg, label)
+			return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Body(w, font.Regular), unit.Sp(11.5), fg, label)
 		})
 		call := m.Stop()
 		if active {
@@ -351,6 +367,9 @@ func (a *App) hamburgerButton(gtx layout.Context, clk *widget.Clickable, active 
 	w := gtx.Dp(28)
 	h := gtx.Dp(26)
 	return clk.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		semantic.Button.Add(gtx.Ops)
+		semantic.LabelOp("Application menu").Add(gtx.Ops)
+		semantic.SelectedOp(active).Add(gtx.Ops)
 		r := image.Rect(0, 0, w, h)
 		if active {
 			fillRRect(gtx.Ops, r, gtx.Dp(5), config.WithAlpha(th.Accent, 42))

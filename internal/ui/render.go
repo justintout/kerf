@@ -7,6 +7,7 @@ import (
 
 	"gioui.org/font"
 	"gioui.org/io/pointer"
+	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -233,6 +234,9 @@ func (a *App) layoutListBlock(gtx layout.Context, d *doc.Document, blk doc.Block
 			cgtx := gtx
 			cgtx.Constraints = layout.Exact(image.Pt(hitSz, hitSz))
 			clk.Layout(cgtx, func(gtx layout.Context) layout.Dimensions {
+				semantic.CheckBox.Add(gtx.Ops)
+				semantic.LabelOp("Task checkbox").Add(gtx.Ops)
+				semantic.SelectedOp(it.Checked).Add(gtx.Ops)
 				area := clip.Rect(image.Rect(0, 0, hitSz, hitSz)).Push(gtx.Ops)
 				pointer.CursorPointer.Add(gtx.Ops)
 				area.Pop()

@@ -5,6 +5,7 @@ import (
 	"runtime"
 
 	"gioui.org/font"
+	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -109,6 +110,9 @@ func (a *App) layoutThemeMenuOverlay(gtx layout.Context) layout.Dimensions {
 		rgtx.Constraints = layout.Exact(image.Pt(menuW, rowH))
 
 		clk.Layout(rgtx, func(gtx layout.Context) layout.Dimensions {
+			semantic.RadioButton.Add(gtx.Ops)
+			semantic.LabelOp(name + " theme").Add(gtx.Ops)
+			semantic.SelectedOp(isActive).Add(gtx.Ops)
 			itemR := image.Rect(gtx.Dp(4), 0, menuW-gtx.Dp(4), rowH)
 			if isCursor {
 				fillRRect(gtx.Ops, itemR, gtx.Dp(4), th.BgSelected)
@@ -183,6 +187,16 @@ func (a *App) buildAppMenuEntries() []menuEntry {
 	}
 }
 
+func (a *App) appMenuActions() []menuEntry {
+	var out []menuEntry
+	for _, e := range a.buildAppMenuEntries() {
+		if !e.Divider {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 func (a *App) layoutAppMenuOverlay(gtx layout.Context) layout.Dimensions {
 	if !a.appMenuOpen {
 		return layout.Dimensions{}
@@ -235,7 +249,8 @@ func (a *App) layoutAppMenuOverlay(gtx layout.Context) layout.Dimensions {
 			curY += divH
 			continue
 		}
-		clk := a.appMenuItemClick(btnIdx)
+		idx := btnIdx
+		clk := a.appMenuItemClick(idx)
 		btnIdx++
 		if clk.Clicked(gtx) {
 			a.appMenuOpen = false
@@ -246,7 +261,12 @@ func (a *App) layoutAppMenuOverlay(gtx layout.Context) layout.Dimensions {
 		rgtx := gtx
 		rgtx.Constraints = layout.Exact(image.Pt(menuW, rowH))
 		clk.Layout(rgtx, func(gtx layout.Context) layout.Dimensions {
-			if clk.Hovered() {
+			semantic.Button.Add(gtx.Ops)
+			semantic.LabelOp(ent.Label).Add(gtx.Ops)
+			focused := idx == a.appMenuIdx
+			if focused {
+				fillRRect(gtx.Ops, image.Rect(gtx.Dp(4), 0, menuW-gtx.Dp(4), rowH), gtx.Dp(4), th.BgSelected)
+			} else if clk.Hovered() {
 				fillRRect(gtx.Ops, image.Rect(gtx.Dp(4), 0, menuW-gtx.Dp(4), rowH), gtx.Dp(4), th.BgHover)
 			}
 			layout.Inset{Left: unit.Dp(12), Right: unit.Dp(12), Top: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
