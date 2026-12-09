@@ -161,6 +161,14 @@ func layoutMermaidBlock(
 		paintMermaidSequence(gtx, fonts, th, ml, scale)
 	case mermaid.KindPie:
 		paintMermaidPie(gtx, fonts, th, ml, scale)
+	case mermaid.KindER, mermaid.KindClass:
+		paintMermaidCards(gtx, fonts, th, ml, scale)
+	case mermaid.KindGantt:
+		paintMermaidGantt(gtx, fonts, th, ml, scale)
+	case mermaid.KindTimeline:
+		paintMermaidTimeline(gtx, fonts, th, ml, scale)
+	case mermaid.KindGitGraph:
+		paintMermaidGitGraph(gtx, fonts, th, ml, scale)
 	}
 	canvasOff.Pop()
 
@@ -168,6 +176,26 @@ func layoutMermaidBlock(
 }
 
 func paintMermaidGraph(gtx layout.Context, fonts *FontSet, th config.Theme, ml *mermaid.Layout, s float32) {
+	// 0. Draw subgraphs behind edges and nodes.
+	for _, sg := range ml.Subgraphs {
+		r := image.Rect(
+			int(sg.Rect.X*s),
+			int(sg.Rect.Y*s),
+			int((sg.Rect.X+sg.Rect.W)*s),
+			int((sg.Rect.Y+sg.Rect.H)*s),
+		)
+		fillRRect(gtx.Ops, r, int(6*s), config.WithAlpha(th.BgElevated, 115))
+		strokeRRect(gtx.Ops, r, int(6*s), 1.2, config.WithAlpha(th.Accent, 130))
+		if sg.Label != "" {
+			off := op.Offset(image.Pt(r.Min.X+int(8*s), r.Min.Y+int(5*s))).Push(gtx.Ops)
+			lgtx := gtx
+			lgtx.Constraints.Min = image.Point{}
+			lgtx.Constraints.Max.X = max(20, r.Dx()-int(16*s))
+			layoutSingleLineLabel(lgtx, fonts, fonts.Body(font.SemiBold, font.Regular), unit.Sp(10.5), th.FgMuted, sg.Label)
+			off.Pop()
+		}
+	}
+
 	// 1. Draw edges first so nodes sit cleanly on top.
 	for _, e := range ml.Edges {
 		p0 := f32.Pt(e.From.X*s, e.From.Y*s)
@@ -194,6 +222,7 @@ func paintMermaidGraph(gtx layout.Context, fonts *FontSet, th config.Theme, ml *
 		cx := (x0 + x1) / 2
 		cy := (y0 + y1) / 2
 
+		labelRect := r
 		switch n.Shape {
 		case mermaid.ShapeStartEnd:
 			drawCircle(gtx.Ops, f32.Pt(cx, cy), ((x1-x0)/2)*0.85, th.Accent, th.Fg, 1.5)
@@ -201,6 +230,9 @@ func paintMermaidGraph(gtx layout.Context, fonts *FontSet, th config.Theme, ml *
 			drawDiamond(gtx.Ops, x0, y0, x1, y1, th.BgElevated, th.Accent, 1.6)
 		case mermaid.ShapeCircle:
 			drawCircle(gtx.Ops, f32.Pt(cx, cy), (x1-x0)/2, th.BgElevated, th.Accent, 1.6)
+		case mermaid.ShapeCylinder:
+			drawCylinder(gtx.Ops, x0, y0, x1, y1, th.BgElevated, th.Accent, 1.6)
+			labelRect.Min.Y += int(8 * s)
 		case mermaid.ShapeStadium:
 			rad := r.Dy() / 2
 			fillRRect(gtx.Ops, r, rad, th.BgElevated)
@@ -214,13 +246,54 @@ func paintMermaidGraph(gtx layout.Context, fonts *FontSet, th config.Theme, ml *
 		}
 
 		if n.Label != "" {
-			paintNodeLabel(gtx, fonts, th, r, n.Label, unit.Sp(11.5))
+			paintNodeLabel(gtx, fonts, th, labelRect, n.Label, unit.Sp(11.5))
 		}
 	}
 }
 
 func paintMermaidSequence(gtx layout.Context, fonts *FontSet, th config.Theme, ml *mermaid.Layout, s float32) {
-	// Lifelines & headers
+	// 0. alt/opt/loop/par blocks behind lifelines and messages.
+	for _, blk := range ml.SeqBlocks {
+		r := image.Rect(
+			int(blk.Rect.X*s),
+			int(blk.Rect.Y*s),
+			int((blk.Rect.X+blk.Rect.W)*s),
+			int((blk.Rect.Y+blk.Rect.H)*s),
+		)
+		fillRRect(gtx.Ops, r, int(4*s), config.WithAlpha(th.BgElevated, 95))
+		strokeRRect(gtx.Ops, r, int(4*s), 1.2, config.WithAlpha(th.Accent, 150))
+
+		// Top-left keyword badge.
+		badgeW := int(float32(len(blk.Kind)*7+16) * s)
+		badgeH := int(18 * s)
+		br := image.Rect(r.Min.X, r.Min.Y, r.Min.X+badgeW, r.Min.Y+badgeH)
+		fillRRect(gtx.Ops, br, int(3*s), config.WithAlpha(th.Accent, 45))
+		paintNodeLabel(gtx, fonts, th, br, blk.Kind, unit.Sp(10))
+
+		if blk.Label != "" {
+			off := op.Offset(image.Pt(br.Max.X+int(6*s), r.Min.Y+int(2*s))).Push(gtx.Ops)
+			lgtx := gtx
+			lgtx.Constraints.Min = image.Point{}
+			lgtx.Constraints.Max.X = max(20, r.Dx()-badgeW-int(12*s))
+			layoutSingleLineLabel(lgtx, fonts, fonts.Body(font.Normal, font.Italic), unit.Sp(10), th.FgMuted, "["+blk.Label+"]")
+			off.Pop()
+		}
+
+		for _, dv := range blk.Dividers {
+			y := dv.Y * s
+			drawLine(gtx.Ops, f32.Pt(float32(r.Min.X), y), f32.Pt(float32(r.Max.X), y), 1.1, config.WithAlpha(th.Accent, 140), true)
+			if dv.Label != "" {
+				off := op.Offset(image.Pt(r.Min.X+int(8*s), int(y)+int(2*s))).Push(gtx.Ops)
+				lgtx := gtx
+				lgtx.Constraints.Min = image.Point{}
+				lgtx.Constraints.Max.X = max(20, r.Dx()-int(16*s))
+				layoutSingleLineLabel(lgtx, fonts, fonts.Body(font.Normal, font.Italic), unit.Sp(10), th.FgMuted, "["+dv.Label+"]")
+				off.Pop()
+			}
+		}
+	}
+
+	// 1. Lifelines & headers.
 	for _, ll := range ml.Lifelines {
 		drawLine(gtx.Ops, f32.Pt(ll.X*s, ll.TopY*s), f32.Pt(ll.X*s, ll.BotY*s), 1.2, config.WithAlpha(th.Border, 200), true)
 		r := image.Rect(
@@ -233,16 +306,46 @@ func paintMermaidSequence(gtx layout.Context, fonts *FontSet, th config.Theme, m
 		strokeRRect(gtx.Ops, r, int(5*s), 1.5, th.Accent)
 		paintNodeLabel(gtx, fonts, th, r, ll.Label, unit.Sp(11.5))
 	}
-	// Messages
+
+	// 2. Messages (including self-loops).
 	for _, e := range ml.Edges {
+		dashed := e.Style == mermaid.EdgeDashedArrow
+		if e.SelfLoop {
+			x0, y0 := e.From.X*s, e.From.Y*s
+			loopW, loopH := 32*s, 18*s
+			pA := f32.Pt(x0, y0)
+			pB := f32.Pt(x0+loopW, y0)
+			pC := f32.Pt(x0+loopW, y0+loopH)
+			pD := f32.Pt(x0, y0+loopH)
+			drawLine(gtx.Ops, pA, pB, 1.5, th.Fg, dashed)
+			drawLine(gtx.Ops, pB, pC, 1.5, th.Fg, dashed)
+			drawLine(gtx.Ops, pC, pD, 1.5, th.Fg, dashed)
+			drawArrowHead(gtx.Ops, pC, pD, 7*s, th.Fg)
+			if e.Label != "" {
+				paintCenteredPill(gtx, fonts, th, f32.Pt(e.Mid.X*s, y0-8*s), e.Label, unit.Sp(10.5))
+			}
+			continue
+		}
 		p0 := f32.Pt(e.From.X*s, e.From.Y*s)
 		p1 := f32.Pt(e.To.X*s, e.To.Y*s)
-		dashed := e.Style == mermaid.EdgeDashedArrow
 		drawLine(gtx.Ops, p0, p1, 1.5, th.Fg, dashed)
 		drawArrowHead(gtx.Ops, p0, p1, 7*s, th.Fg)
 		if e.Label != "" {
 			paintCenteredPill(gtx, fonts, th, f32.Pt(e.Mid.X*s, e.Mid.Y*s-4*s), e.Label, unit.Sp(10.5))
 		}
+	}
+
+	// 3. Notes on top of lifelines.
+	for _, n := range ml.SeqNotes {
+		r := image.Rect(
+			int(n.Rect.X*s),
+			int(n.Rect.Y*s),
+			int((n.Rect.X+n.Rect.W)*s),
+			int((n.Rect.Y+n.Rect.H)*s),
+		)
+		fillRRect(gtx.Ops, r, int(4*s), config.WithAlpha(th.Warning, 34))
+		strokeRRect(gtx.Ops, r, int(4*s), 1.2, config.WithAlpha(th.Warning, 170))
+		paintNodeLabel(gtx, fonts, th, r, n.Text, unit.Sp(10.5))
 	}
 }
 

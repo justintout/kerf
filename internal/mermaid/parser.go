@@ -15,6 +15,11 @@ const (
 	KindSequence
 	KindState
 	KindPie
+	KindER
+	KindClass
+	KindGantt
+	KindTimeline
+	KindGitGraph
 )
 
 // Direction controls flowchart/state layout orientation.
@@ -37,6 +42,7 @@ const (
 	ShapeDiamond
 	ShapeCircle
 	ShapeStartEnd
+	ShapeCylinder
 )
 
 // EdgeStyle defines line stroke and arrowhead styling.
@@ -65,12 +71,37 @@ type GraphEdge struct {
 	Style EdgeStyle
 }
 
+// SeqNote represents a note anchored to one or two sequence participants.
+type SeqNote struct {
+	Position string // "left", "right", "over"
+	From     string
+	To       string
+	Text     string
+	Row      int // Ordered event index (shares vertical timeline with messages)
+}
+
+// SeqBlock represents an alt/opt/loop/par frame spanning sequence rows.
+type SeqBlock struct {
+	Kind     string // "alt", "opt", "loop", "par", etc.
+	Label    string
+	StartRow int
+	EndRow   int
+	Dividers []SeqDivider
+}
+
+// SeqDivider marks an else/and branch inside a SeqBlock.
+type SeqDivider struct {
+	Row   int
+	Label string
+}
+
 // SeqMessage represents a message between two participants in a sequence diagram.
 type SeqMessage struct {
 	From   string
 	To     string
 	Label  string
 	Dashed bool
+	Row    int
 }
 
 // PieSlice represents a single slice in a Mermaid pie chart.
@@ -86,18 +117,42 @@ type Diagram struct {
 	Title     string
 
 	// Flowchart / State
-	Nodes       []*GraphNode
-	NodeByID    map[string]*GraphNode
-	Edges       []GraphEdge
-	Subgraphs   []string
+	Nodes     []*GraphNode
+	NodeByID  map[string]*GraphNode
+	Edges     []GraphEdge
+	Subgraphs []string
 
 	// Sequence
-	Participants []string
+	Participants     []string
 	ParticipantLabel map[string]string
-	Messages     []SeqMessage
+	Messages         []SeqMessage
+	SeqNotes         []SeqNote
+	SeqBlocks        []SeqBlock
+	SeqRowCount      int
 
 	// Pie
 	Slices []PieSlice
+
+	// ER Diagram
+	Entities  []*EREntity
+	EntityMap map[string]*EREntity
+	EREdges   []ERRelation
+
+	// Class Diagram
+	Classes    []*ClassNode
+	ClassMap   map[string]*ClassNode
+	ClassEdges []ClassRelation
+
+	// Gantt
+	GanttSections []GanttSection
+	GanttTasks    []GanttTask
+
+	// Timeline
+	TimelineSections []TimelineSection
+
+	// GitGraph
+	GitCommits  []GitCommit
+	GitBranches []string
 }
 
 // Parse parses a Mermaid source block into a Diagram AST.
@@ -118,6 +173,16 @@ func Parse(src string) (*Diagram, error) {
 		return parseState(lines[1:])
 	case strings.HasPrefix(lower, "pie"):
 		return parsePie(lines)
+	case strings.HasPrefix(lower, "erdiagram"):
+		return parseER(lines[1:])
+	case strings.HasPrefix(lower, "classdiagram"):
+		return parseClass(lines[1:])
+	case strings.HasPrefix(lower, "gantt"):
+		return parseGantt(lines[1:])
+	case strings.HasPrefix(lower, "timeline"):
+		return parseTimeline(lines[1:])
+	case strings.HasPrefix(lower, "gitgraph"):
+		return parseGitGraph(lines[1:])
 	default:
 		return &Diagram{Kind: KindUnknown}, fmt.Errorf("unsupported mermaid diagram type: %s", header)
 	}
@@ -173,7 +238,11 @@ func parseFlowchart(lines []string) (*Diagram, error) {
 		}
 		if strings.HasPrefix(low, "subgraph ") {
 			sg := strings.TrimSpace(line[len("subgraph "):])
-			sg = strings.Trim(sg, `"'`)
+			// Handle `subgraph id [Display Label]` syntax cleanly.
+			if lb := strings.IndexByte(sg, '['); lb >= 0 && strings.HasSuffix(sg, "]") {
+				sg = strings.TrimSpace(sg[lb+1 : len(sg)-1])
+			}
+			sg = sanitizeLabel(sg)
 			subgraphStack = append(subgraphStack, sg)
 			d.Subgraphs = append(d.Subgraphs, sg)
 			continue
@@ -370,7 +439,7 @@ func parseNodeExpr(expr string) (id, label string, shape NodeShape, explicit boo
 		shape = ShapeCircle
 		label = rest[2 : len(rest)-2]
 	case strings.HasPrefix(rest, "[(") && strings.HasSuffix(rest, ")]"):
-		shape = ShapeStadium
+		shape = ShapeCylinder
 		label = rest[2 : len(rest)-2]
 	case strings.HasPrefix(rest, "{{") && strings.HasSuffix(rest, "}}"):
 		shape = ShapeDiamond
@@ -435,8 +504,16 @@ func parseSequence(lines []string) (*Diagram, error) {
 		{"-x", false},
 	}
 
+	var blockStack []int
+	row := 0
+
 	for _, line := range lines {
 		low := strings.ToLower(line)
+		if strings.HasPrefix(low, "title ") || strings.HasPrefix(low, "title:") {
+			rest := strings.TrimSpace(strings.TrimPrefix(line[len("title"):], ":"))
+			d.Title = sanitizeLabel(rest)
+			continue
+		}
 		if strings.HasPrefix(low, "participant ") || strings.HasPrefix(low, "actor ") {
 			rest := strings.TrimSpace(line[strings.IndexByte(line, ' ')+1:])
 			if idx := strings.Index(strings.ToLower(rest), " as "); idx > 0 {
@@ -446,9 +523,55 @@ func parseSequence(lines []string) (*Diagram, error) {
 			}
 			continue
 		}
-		if strings.HasPrefix(low, "note ") || strings.HasPrefix(low, "loop ") ||
-			strings.HasPrefix(low, "alt ") || strings.HasPrefix(low, "else") ||
-			low == "end" || strings.HasPrefix(low, "activate ") || strings.HasPrefix(low, "deactivate ") {
+		if strings.HasPrefix(low, "activate ") || strings.HasPrefix(low, "deactivate ") ||
+			strings.HasPrefix(low, "autonumber") {
+			continue
+		}
+		if strings.HasPrefix(low, "note ") {
+			if n, ok := parseSeqNote(line, row); ok {
+				addParticipant(n.From, "")
+				if n.To != "" {
+					addParticipant(n.To, "")
+				}
+				d.SeqNotes = append(d.SeqNotes, n)
+				row++
+			}
+			continue
+		}
+		if kind, lbl, ok := parseSeqBlockStart(line); ok {
+			d.SeqBlocks = append(d.SeqBlocks, SeqBlock{
+				Kind:     kind,
+				Label:    lbl,
+				StartRow: row,
+				EndRow:   row,
+			})
+			blockStack = append(blockStack, len(d.SeqBlocks)-1)
+			continue
+		}
+		if strings.HasPrefix(low, "else") || strings.HasPrefix(low, "and ") || low == "and" {
+			if len(blockStack) > 0 {
+				idx := blockStack[len(blockStack)-1]
+				lbl := ""
+				if sp := strings.IndexByte(line, ' '); sp > 0 {
+					lbl = sanitizeLabel(line[sp+1:])
+				}
+				d.SeqBlocks[idx].Dividers = append(d.SeqBlocks[idx].Dividers, SeqDivider{
+					Row:   row,
+					Label: lbl,
+				})
+			}
+			continue
+		}
+		if low == "end" {
+			if len(blockStack) > 0 {
+				idx := blockStack[len(blockStack)-1]
+				blockStack = blockStack[:len(blockStack)-1]
+				endRow := row - 1
+				if endRow < d.SeqBlocks[idx].StartRow {
+					endRow = d.SeqBlocks[idx].StartRow
+				}
+				d.SeqBlocks[idx].EndRow = endRow
+			}
 			continue
 		}
 		for _, arr := range seqArrows {
@@ -469,15 +592,73 @@ func parseSequence(lines []string) (*Diagram, error) {
 					To:     to,
 					Label:  msg,
 					Dashed: arr.dashed,
+					Row:    row,
 				})
+				row++
 				break
 			}
 		}
 	}
+	// Close any unclosed blocks safely.
+	for _, idx := range blockStack {
+		endRow := row - 1
+		if endRow < d.SeqBlocks[idx].StartRow {
+			endRow = d.SeqBlocks[idx].StartRow
+		}
+		d.SeqBlocks[idx].EndRow = endRow
+	}
+	d.SeqRowCount = row
 	if len(d.Participants) == 0 {
 		return nil, fmt.Errorf("no sequence participants found")
 	}
 	return d, nil
+}
+
+func parseSeqBlockStart(line string) (kind, label string, ok bool) {
+	low := strings.ToLower(line)
+	for _, kw := range []string{"alt", "opt", "loop", "par", "critical", "break", "rect"} {
+		if low == kw {
+			return kw, "", true
+		}
+		if strings.HasPrefix(low, kw+" ") {
+			return kw, sanitizeLabel(line[len(kw)+1:]), true
+		}
+	}
+	return "", "", false
+}
+
+func parseSeqNote(line string, row int) (SeqNote, bool) {
+	colon := strings.IndexByte(line, ':')
+	if colon < 0 {
+		return SeqNote{}, false
+	}
+	head := strings.TrimSpace(line[len("note "):colon])
+	text := sanitizeLabel(line[colon+1:])
+	low := strings.ToLower(head)
+
+	var pos, target string
+	switch {
+	case strings.HasPrefix(low, "left of "):
+		pos = "left"
+		target = strings.TrimSpace(head[len("left of "):])
+	case strings.HasPrefix(low, "right of "):
+		pos = "right"
+		target = strings.TrimSpace(head[len("right of "):])
+	case strings.HasPrefix(low, "over "):
+		pos = "over"
+		target = strings.TrimSpace(head[len("over "):])
+	default:
+		return SeqNote{}, false
+	}
+	from, to := target, ""
+	if comma := strings.IndexByte(target, ','); comma >= 0 {
+		from = strings.TrimSpace(target[:comma])
+		to = strings.TrimSpace(target[comma+1:])
+	}
+	if from == "" {
+		return SeqNote{}, false
+	}
+	return SeqNote{Position: pos, From: from, To: to, Text: text, Row: row}, true
 }
 
 func parseState(lines []string) (*Diagram, error) {

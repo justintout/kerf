@@ -80,6 +80,120 @@ pie title First-Paint Breakdown (ms, macOS)
     "Read + Goldmark IR" : 1
 ```
 
+### Subgraphs & Database Cylinders
+
+```mermaid
+flowchart LR
+    CLI[kerf CLI] --> Router{--reuse?}
+    subgraph storage [Local State]
+        Cfg[(config.toml)]
+        Sock[(IPC Socket)]
+    end
+    Router -->|Yes| Sock
+    Router -->|No| Cfg
+```
+
+### Sequence Blocks & Notes
+
+```mermaid
+sequenceDiagram
+    participant A as Agent
+    participant K as Kerf
+    participant H as Human
+    Note over A,K: Opens before EOF
+    A->>K: kerf plan.md --review
+    K->>K: Layout GPU Frame 1
+    alt approved
+        H-->>K: Approve (exit 0)
+        K-->>A: JSON approved=true
+    else changes requested
+        H-->>K: Inline notes (exit 10)
+        K-->>A: JSON comments[]
+    end
+```
+
+### Entity-Relationship Diagram
+
+```mermaid
+erDiagram
+    WORKSPACE ||--o{ DOCUMENT : opens
+    DOCUMENT ||--|{ BLOCK : contains
+    WORKSPACE {
+        string root PK
+        int active_tab
+    }
+    DOCUMENT {
+        string path PK
+        bool dirty
+    }
+    BLOCK {
+        int id PK
+        string kind
+        int start_line
+    }
+```
+
+### Class Diagram
+
+```mermaid
+classDiagram
+    class Renderer {
+        <<interface>>
+        +ComputeLayout(d) Layout
+    }
+    class GraphLayout {
+        -gapX float32
+        +ComputeLayout(d) Layout
+    }
+    class CardLayout {
+        -cardWidth float32
+        +ComputeLayout(d) Layout
+    }
+    Renderer <|.. GraphLayout : flowchart / state
+    Renderer <|.. CardLayout : er / class
+```
+
+### Gantt Schedule
+
+```mermaid
+gantt
+    title Release Schedule
+    dateFormat YYYY-MM-DD
+    section Core
+    Parser & IR      :done, p1, 2026-01-01, 4d
+    GPU Renderer     :active, r1, after p1, 5d
+    section Polish
+    Mermaid Diagrams :crit, m1, after r1, 4d
+    Ship v1.0        :milestone, after m1, 0d
+```
+
+### Timeline
+
+```mermaid
+timeline
+    title Kerf Milestones
+    section Foundation
+    Week 1 : Goldmark IR : Gio GPU pipeline
+    Week 2 : Themes & TOML : Live file watch
+    section Ecosystem
+    Week 3 : Review mode : Agent skill
+    Week 4 : 9 Mermaid types : Native editing
+```
+
+### Git Graph
+
+```mermaid
+gitGraph
+    commit id: "init"
+    branch feature/mermaid
+    commit id: "er-class"
+    commit id: "gantt-tl" tag: "v0.2"
+    checkout main
+    commit id: "perf-gate"
+    merge feature/mermaid id: "merge"
+    commit id: "release" type: HIGHLIGHT tag: "v1.0"
+```
+
 ---
 
 *End of showcase.*

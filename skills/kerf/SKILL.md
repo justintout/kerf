@@ -5,7 +5,7 @@ description: Open rendered Markdown documents, diagrams, and interactive review 
 
 # Showing and Reviewing Markdown with kerf
 
-`kerf` is a fast native Markdown viewer (with GFM, syntax highlighting, local images, and native Mermaid diagrams) built for humans and coding agents.
+`kerf` is a fast native Markdown viewer (with GFM, syntax highlighting, local images, and native GPU Mermaid diagrams: `flowchart`, `sequenceDiagram`, `stateDiagram`, `pie`, `erDiagram`, `classDiagram`, `gantt`, `timeline`, and `gitGraph`) built for humans and coding agents.
 
 Flags can appear before or after positional arguments. Run `kerf --help-json` for the full machine-readable flag schema.
 
