@@ -104,6 +104,7 @@ func (a *App) handleKeys(gtx layout.Context) {
 			key.Filter{Name: key.NameHome},
 			key.Filter{Name: key.NameEnd},
 			key.Filter{Name: "/", Optional: key.ModShift},
+			key.Filter{Name: "?", Optional: key.ModShift},
 			key.Filter{Name: "J"},
 			key.Filter{Name: "K"},
 			key.Filter{Name: "G", Optional: key.ModShift},
@@ -137,6 +138,27 @@ func (a *App) handleKeys(gtx layout.Context) {
 		if a.review != nil && a.review.editingBlock >= 0 {
 			if ke.Name == key.NameEscape {
 				a.review.editingBlock = -1
+			}
+			continue
+		}
+
+		// 0b. Keyboard shortcuts help modal
+		if a.helpOpen {
+			switch ke.Name {
+			case key.NameEscape, "?", "Q":
+				a.closeHelpModal()
+			case "/":
+				if ke.Modifiers.Contain(key.ModShift) {
+					a.closeHelpModal()
+				}
+			case key.NameDownArrow, "J":
+				a.helpList.Position.First = min(len(buildShortcutRows())-1, a.helpList.Position.First+1)
+			case key.NameUpArrow, "K":
+				a.helpList.Position.First = max(0, a.helpList.Position.First-1)
+			case key.NamePageDown, "D":
+				a.helpList.Position.First = min(len(buildShortcutRows())-1, a.helpList.Position.First+6)
+			case key.NamePageUp, "U":
+				a.helpList.Position.First = max(0, a.helpList.Position.First-6)
 			}
 			continue
 		}
@@ -265,8 +287,14 @@ func (a *App) handleKeys(gtx layout.Context) {
 			} else if a.cfg.Behavior.QuitOnEsc {
 				a.shouldClose = true
 			}
+		case "?":
+			a.toggleHelpModal()
 		case "/":
-			a.openSearch()
+			if ke.Modifiers.Contain(key.ModShift) {
+				a.toggleHelpModal()
+			} else {
+				a.openSearch()
+			}
 		case "1":
 			a.mode = config.ModeStyled
 		case "2":

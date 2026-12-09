@@ -64,6 +64,7 @@ func (a *App) buildPaletteItems(query string) []paletteItem {
 	})
 	add("Doc", "Reload Active Document", "R", func() { a.reloadActiveDoc() })
 	add("Doc", "Copy Raw Markdown to Clipboard", "", func() { a.copyActiveMarkdown = true })
+	add("Help", "Keyboard Shortcuts…", "?", func() { a.toggleHelpModal() })
 
 	for _, name := range config.BuiltinThemeNames {
 		themeName := name
@@ -96,6 +97,7 @@ func (a *App) buildPaletteItems(query string) []paletteItem {
 func (a *App) openPalette() {
 	a.paletteOpen = true
 	a.searchOpen = false
+	a.helpOpen = false
 	a.paletteIdx = 0
 	a.paletteInput.SetText("")
 	a.paletteNeedFocus = true
@@ -108,6 +110,7 @@ func (a *App) closePalette() {
 func (a *App) openSearch() {
 	a.searchOpen = true
 	a.paletteOpen = false
+	a.helpOpen = false
 	a.searchNeedFocus = true
 }
 

@@ -72,6 +72,7 @@ type App struct {
 	fileList        widget.List
 	outlineList     widget.List
 	paletteList     widget.List
+	helpList        widget.List
 	rawEditor       widget.Editor
 	rawDocID        string
 	lastSyncedBlock int
@@ -123,6 +124,11 @@ type App struct {
 	searchMatches   []int
 	searchIdx       int
 
+	helpOpen     bool
+	helpBackdrop widget.Clickable
+	helpCloseBtn widget.Clickable
+	helpCardTag  int
+
 	// Misc runtime feedback
 	statusNotice       string
 	statusNoticeUntil  time.Time
@@ -161,6 +167,7 @@ func NewApp(cfg config.Config, ws *doc.Workspace, opts LaunchOptions) *App {
 	a.fileList.Axis = layout.Vertical
 	a.outlineList.Axis = layout.Vertical
 	a.paletteList.Axis = layout.Vertical
+	a.helpList.Axis = layout.Vertical
 
 	invalidate := func() {
 		a.window.Invalidate()
@@ -639,6 +646,9 @@ func (a *App) layout(gtx layout.Context) {
 	}
 	if a.paletteOpen {
 		a.layoutPaletteOverlay(gtx)
+	}
+	if a.helpOpen {
+		a.layoutHelpOverlay(gtx)
 	}
 
 	// Register root pass-through press monitor AFTER all chrome & overlays so every click

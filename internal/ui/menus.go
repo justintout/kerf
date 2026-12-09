@@ -32,6 +32,7 @@ func (a *App) openThemeMenu() {
 	a.appMenuOpen = false
 	a.paletteOpen = false
 	a.searchOpen = false
+	a.helpOpen = false
 	a.themeMenuIdx = 0
 	for i, name := range config.BuiltinThemeNames {
 		if name == a.theme.Name {
@@ -167,6 +168,7 @@ func (a *App) buildAppMenuEntries() []menuEntry {
 		{Label: "Toggle TOC Outline", Shortcut: "o", Run: func() { a.showOutline = !a.showOutline }},
 		{Label: "Cycle Chrome Density", Shortcut: "z", Run: func() { a.cycleChrome() }},
 		{Label: "Select Theme…", Shortcut: "t", Run: func() { a.openThemeMenu() }},
+		{Label: "Keyboard Shortcuts…", Shortcut: "?", Run: func() { a.toggleHelpModal() }},
 		{Divider: true},
 		{Label: "Close Tab", Shortcut: m + "W", Run: func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionCloseTab}) }},
 		{Label: "Quit kerf", Shortcut: "q", Run: func() { a.shouldClose = true }},

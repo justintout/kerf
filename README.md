@@ -85,6 +85,7 @@ kerf --print-default-config > ~/.config/kerf/config.toml
 | `R` or `Ctrl/Cmd+R` | Reload active document |
 | `Ctrl/Cmd+W` | Close active tab (or window if last tab) |
 | `q` (or `Esc` with `--quit-on-esc`) | Dismiss window |
+| `?` | Show keyboard shortcuts modal |
 
 ---
 
