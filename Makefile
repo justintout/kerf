@@ -19,6 +19,9 @@ build-wayland:
 ## Cross-compile pure-Go Windows GUI binary (CGO_ENABLED=0, works from Linux/macOS/Windows)
 build-windows:
 	@mkdir -p $(DIST)
+	@if [ -f packaging/icon.png ] && [ ! -f cmd/kerf/rsrc_windows_amd64.syso ]; then \
+		go run github.com/tc-hib/go-winres@v0.3.3 simply --icon packaging/icon.png --out cmd/kerf/rsrc --arch amd64 2>/dev/null || true; \
+	fi
 	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="$(LDFLAGS) -H windowsgui" -o $(DIST)/kerf.exe ./cmd/kerf
 
 ## Build macOS Kerf.app bundle (run on macOS)

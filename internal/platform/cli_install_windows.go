@@ -3,10 +3,13 @@
 package platform
 
 import (
+	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -46,8 +49,9 @@ func IsCLIInstalled() bool {
 	return pathContainsDir(userPath, dir) || pathContainsDir(os.Getenv("PATH"), dir)
 }
 
-// InstallCLI installs kerf.exe into %LOCALAPPDATA%\Programs\kerf and adds that
-// folder to the current user's PATH without requiring administrator privileges.
+// InstallCLI installs kerf.exe into %LOCALAPPDATA%\Programs\kerf, adds that
+// folder to the current user's PATH, and creates a Start Menu shortcut without
+// requiring administrator privileges.
 func InstallCLI() (CLIInstallResult, error) {
 	exe, err := currentExecutable()
 	if err != nil {
@@ -74,10 +78,30 @@ func InstallCLI() (CLIInstallResult, error) {
 	if addedPath {
 		broadcastEnvChange()
 	}
+	// Best-effort Start Menu shortcut so Kerf is searchable in Windows Start.
+	_ = createStartMenuShortcut(target)
 	return CLIInstallResult{
 		Path:          target,
 		NeedsNewShell: addedPath,
 	}, nil
+}
+
+func createStartMenuShortcut(target string) error {
+	script := fmt.Sprintf(
+		`$ws = New-Object -ComObject WScript.Shell; `+
+			`$lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'Kerf.lnk'; `+
+			`$sc = $ws.CreateShortcut($lnk); `+
+			`$sc.TargetPath = %s; `+
+			`$sc.WorkingDirectory = $env:USERPROFILE; `+
+			`$sc.IconLocation = %s; `+
+			`$sc.Description = 'Fast native GPU Markdown viewer'; `+
+			`$sc.Save()`,
+		psSingleQuote(target),
+		psSingleQuote(target+",0"),
+	)
+	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	return cmd.Run()
 }
 
 func copyFileAtomic(src, dst string) error {

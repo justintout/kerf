@@ -39,4 +39,7 @@ func TestCLIInstallHelpers(t *testing.T) {
 	if got := shellSingleQuote("/Applications/My's App/kerf"); got != `'/Applications/My'\''s App/kerf'` {
 		t.Fatalf("unexpected shellSingleQuote: %s", got)
 	}
+	if got := psSingleQuote(`C:\Users\O'Brien\kerf.exe`); got != `'C:\Users\O''Brien\kerf.exe'` {
+		t.Fatalf("unexpected psSingleQuote: %s", got)
+	}
 }
