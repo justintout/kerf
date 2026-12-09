@@ -4,9 +4,8 @@
 
 Designed for humans and AI agents: renders GitHub Flavored Markdown, syntax-highlighted code, local images, and 9 native GPU Mermaid diagram types without Electron or a WebView. Switch cleanly between **Styled**, **Raw**, and **Split** views, edit and save in place, stream piped stdin live, or run human-in-the-loop `--review` gates that return structured JSON.
 
-- Interactive workbench & docs: [kerf.justintout.com](https://kerf.justintout.com)
-- Downloads (signed & notarized macOS Universal DMG, Windows ZIPs, Linux tarballs): [GitHub Releases](https://github.com/justintout/kerf/releases/latest)
-- Mermaid showcase: [docs/mermaid-gallery.md](docs/mermaid-gallery.md)
+- Docs & interactive workbench: [kerf.justintout.com](https://kerf.justintout.com)
+- Downloads: [GitHub Releases](https://github.com/justintout/kerf/releases/latest)
 
 ---
 
@@ -14,21 +13,22 @@ Designed for humans and AI agents: renders GitHub Flavored Markdown, syntax-high
 
 Download the latest release for your OS from [GitHub Releases](https://github.com/justintout/kerf/releases/latest):
 
-- **macOS (Universal arm64 + x86_64)**: Open `Kerf.dmg`, drag `Kerf.app` to `Applications`, then choose **Kerf -> Install CLI Command…** inside the app to link `kerf` on `PATH`. Signed with Developer ID and notarized by Apple.
-- **Windows (amd64 & arm64)**: Extract the ZIP, launch `kerf.exe`, and choose **Menu -> Install CLI Command…** to install into `%LOCALAPPDATA%\Programs\kerf`, add it to user `PATH`, and create a Start Menu shortcut (no admin required).
-- **Linux (Wayland + X11, or Wayland-only)**: Extract the tarball, launch `kerf`, and choose **Menu -> Install CLI Command…** to link `~/.local/bin/kerf`.
+- **macOS (Universal arm64 + x86_64)**: Open `Kerf.dmg`, drag `Kerf.app` to `Applications`, then choose **Kerf -> Install CLI Command…** (or press `Cmd+K`) to link `kerf` on `PATH`. Signed with Developer ID and notarized by Apple.
+- **Windows (amd64 & arm64)**: Extract the ZIP, launch `kerf.exe`, and open the app menu (`☰`) or Command Palette (`Ctrl+K`) -> **Install CLI Command…** to install into `%LOCALAPPDATA%\Programs\kerf`, add it to user `PATH`, and create a Start Menu shortcut (no admin required).
+- **Linux (Wayland + X11, or Wayland-only)**: Extract the tarball, launch `kerf`, and open `☰` or `Ctrl+K` -> **Install CLI Command…** to link `~/.local/bin/kerf`.
+
+Or let your coding agent install `kerf` and configure its skill for you — copy the prompt on [kerf.justintout.com/agents.html](https://kerf.justintout.com/agents.html).
 
 ---
 
 ## Highlights
 
-- **Native GPU pipeline (~150ms cold start)**: Immediate-mode Gio rendering (Metal on macOS, Win32/D3D on Windows, Wayland/Vulkan/GLES on Linux). Embedded Go fonts skip the ~200ms+ OS font-directory scan, virtualized block layout keeps 500 KB+ files fast, and Chroma highlighting + image decoding run asynchronously off Frame 1.
-- **Warm `~15ms` reuse (`--reuse`)**: Opens an independent window by default, or sends files to an existing window over a Unix socket (macOS/Linux) or authenticated loopback IPC (Windows, ~2ms socket round-trip) when `--reuse` or `behavior.reuse_window = true` is set.
-- **Live Markdown & `config.toml` editing**: Edit directly in **Raw** or **Split** mode with atomic Save (`Ctrl/Cmd+S`) and Save As (`Ctrl/Cmd+Shift+S`). Press `Ctrl/Cmd+,` to edit `config.toml` natively in a tab with live hot-reload on save and inline TOML error reporting.
-- **9 native pure-Go Mermaid diagram types**: Stdlib-only parser, layout engine, and GPU vector renderer for `flowchart` (subgraphs and `[(DB)]` cylinders), `sequenceDiagram` (`alt`/`opt`/`loop`/`par`, `Note`, self-loops), `stateDiagram-v2`, `pie`, `erDiagram` (PK/FK/UK cards and crow's-foot cardinality), `classDiagram`, `gantt`, `timeline`, and `gitGraph`.
-- **Full GFM + interactive checkboxes + local images**: Headings, tables, GitHub alerts, clickable task checkboxes that surgically flip `[ ]` ↔ `[x]` on disk, Chroma 250+ language highlighting with Copy, PNG/JPEG/GIF/WebP images, and local/web link handling.
-- **Agent-first CLI, live streaming & `--review` gates**: Pipe stdin directly (`cat report.md | kerf -`), stream growing output before EOF (`--follow`), pop human-in-the-loop reviews with line-anchored block notes returning JSON and deterministic exit codes (`0` approved, `10` changes requested, `20` dismissed), and export the bundled agent skill via `kerf skill`.
-- **Accessible by default**: All 6 built-in themes (`obsidian-ink`, `paper`, `tokyo-night`, `catppuccin-mocha`, `github-light`, `gruvbox-dark`) pass WCAG 2.1 AA contrast (`>= 4.5:1`), interactive controls publish native OS accessibility semantics (VoiceOver, Windows UIA, Linux AT-SPI), and every menu, overlay, and tab is keyboard-navigable.
+- **Native GPU speed (~150ms cold start, ~15ms `--reuse`)**: Immediate-mode Gio rendering on Metal (macOS), Direct3D (Windows), and Wayland/Vulkan/GLES (Linux) with zero Electron or WebView overhead. Pass `--reuse` to open files in an existing window over local IPC.
+- **Full GFM, syntax highlighting & local images**: Headings, tables, GitHub alerts, clickable task checkboxes that flip `[ ]` ↔ `[x]` on disk, async Chroma highlighting for 250+ languages with Copy, PNG/JPEG/GIF/WebP images, and local/web links.
+- **Live editing & in-app config**: Edit Markdown directly in **Raw** or **Split** view with atomic Save (`Ctrl/Cmd+S`) and Save As (`Ctrl/Cmd+Shift+S`). Press `Ctrl/Cmd+,` to edit `config.toml` directly in a tab with live hot-reload and status-bar TOML error feedback.
+- **9 native pure-Go Mermaid diagram types**: Renders `flowchart`, `sequenceDiagram`, `stateDiagram-v2`, `pie`, `erDiagram`, `classDiagram`, `gantt`, `timeline`, and `gitGraph` directly on the GPU with zero headless browser ([mermaid-gallery.md](docs/mermaid-gallery.md)).
+- **Agent-first CLI, live streaming & `--review` gates**: Pipe Markdown from stdin, stream growing output live before EOF (`--follow`), run human-in-the-loop reviews with line-anchored block notes returning JSON and exit codes (`0` approved, `10` changes requested, `20` dismissed), and export the bundled skill with `kerf skill`.
+- **Accessible by default**: 6 built-in themes meeting WCAG 2.1 AA contrast (`>= 4.5:1`), native OS accessibility semantics (VoiceOver, Windows UIA, Linux AT-SPI), and full keyboard navigation across tabs, menus, and overlays.
 
 ---
 
@@ -59,8 +59,8 @@ kerf summary.md --reuse --topmost --width=760 --height=620
 kerf --help-json
 kerf skill > ~/.claude/skills/kerf/SKILL.md
 
-# Generate starter config.toml
-kerf --print-default-config > ~/.config/kerf/config.toml
+# Print default config.toml (or press Ctrl/Cmd+, inside kerf to create and edit it)
+kerf --print-default-config
 ```
 
 ### Flags Reference
@@ -100,8 +100,8 @@ Subcommand: `kerf skill` prints the embedded [skills/kerf/SKILL.md](skills/kerf/
 | `Ctrl/Cmd+S` / `Ctrl/Cmd+Shift+S` | Save edits / Save As (Raw & Split views) |
 | `Ctrl/Cmd+,` | Edit `config.toml` directly in kerf (hot-reloads on save) |
 | `Ctrl/Cmd+K` or `Ctrl/Cmd+P` | Command Palette (actions, themes, headings, files) |
-| `1` / `2` / `3` (`r` cycles) | Switch **Styled** / **Raw** / **Split** view |
-| `Ctrl/Cmd+Shift+[` / `]` or `Ctrl+Tab` | Previous / next open tab |
+| `1` / `2` / `3` (`Ctrl/Cmd+1/2/3`, `r` cycles) | Switch **Styled** / **Raw** / **Split** view |
+| `Ctrl/Cmd+Shift+[` / `]` or `Ctrl(+Shift)+Tab` | Previous / next open tab |
 | `f` or `Ctrl/Cmd+B` / `o` / `z` | Toggle File Drawer / TOC Outline / Chrome (`Full` → `Minimal` → `Zen`) |
 | `/` or `Ctrl/Cmd+F` | In-document search (`n` / `N` step matches, `Esc` close) |
 | `j` / `k` / `d` / `u` / `g` / `G` | Scroll down / up / half-page / top / bottom |
@@ -198,14 +198,10 @@ make build-windows
 .\packaging\windows\build-win.ps1
 ```
 
-### Tests & Performance Budgets
+### Testing
 ```bash
-make test           # Core unit tests (pure Go, no graphics headers needed)
-make test-ui        # Headless UI usability, truncation, keyboard & pointer tests
-make test-all       # Core + UI usability suites
-make bench          # Parse, Mermaid layout, and Chroma microbenchmarks
-make perf-headless  # CI performance budget gate (parse, Mermaid, embedded fonts)
-make perf           # Full desktop budget check (binary size, Frame 1 cold start, --reuse IPC)
+make test-all   # Core unit tests + headless UI usability suite
+make perf       # Desktop performance budget check (cold start, --reuse, binary size)
 ```
 
 ---
@@ -224,6 +220,5 @@ internal/watch/      Debounced fsnotify watcher (atomic-save safe)
 internal/ipc/        Unix socket (Linux/macOS) & authenticated loopback IPC (Windows)
 internal/ui/         Gio immediate-mode GPU UI, Mermaid renderers, semantic a11y, usability tests
 skills/              Embedded SKILL.md distributed via `kerf skill`
-scripts/perf.go      Repeatable headless & desktop performance budget runner
 docs/                GitHub Pages workbench, CLI reference, Mermaid gallery, release guide
 ```

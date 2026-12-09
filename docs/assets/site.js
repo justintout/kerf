@@ -205,9 +205,10 @@ Because opening a 3 KB \`README.md\` shouldn't spin up 4 Chromium processes and 
 
 - [x] ~150ms cold start to Frame 1 (embedded Go fonts, zero OS font scan)
 - [x] Warm \`~15ms\` tab reuse via \`kerf notes.md --reuse\`
-- [x] Pure-Go GPU Mermaid diagrams (zero headless browsers!)
+- [x] Live editing in Raw and Split views with atomic Save (\`Ctrl/Cmd+S\`) and native \`config.toml\` editing (\`Ctrl/Cmd+,\`)
+- [x] 9 pure-Go GPU Mermaid diagram types (zero headless browsers!)
 - [x] Human-in-the-loop \`--review\` mode for coding agents
-- [ ] Click me! In the real app this flips ONE byte on disk. Here it mutates Split view live.
+- [ ] Click me! In the real app this flips one byte on disk and keeps Raw/Split in sync.
 
 > [!TIP]
 > Hit **3** (or click **Split** top-right) and literally rewrite this page. Try typing a \`mermaid\` fenced block or a \`- [ ]\` task list. We cannot stop you.
@@ -351,7 +352,7 @@ kerf ships with **6 built-in themes** and hot-reloads \`config.toml\` the millis
 | **Linux** | \`~/.config/kerf/config.toml\` (or \`$XDG_CONFIG_HOME\`) |
 | **Windows** | \`%APPDATA%\\kerf\\config.toml\` |
 
-Press \`Ctrl/Cmd + ,\` inside kerf to open your config directly in your default editor.`,
+Press \`Ctrl/Cmd + ,\` inside kerf to open and edit \`config.toml\` directly in a tab (save with \`Ctrl/Cmd + S\` to hot-reload).`,
     },
 
     "DOWNLOAD.md": {
@@ -362,13 +363,24 @@ This webpage is fun, sure, but it's still running inside your web browser (ironi
 
 {{downloads}}
 
+Windows \`arm64\` and Linux Wayland-only builds are also on the [GitHub Releases](https://github.com/justintout/kerf/releases/latest) page.
+
+## Install & add \`kerf\` to PATH
+
+- **macOS (Universal arm64 + x86_64)**: Open \`Kerf.dmg\`, drag \`Kerf.app\` to \`Applications\`, then choose **Kerf -> Install CLI Command…** (or press \`Cmd+K\`) to link \`/usr/local/bin/kerf\`. Signed and notarized.
+- **Windows (amd64 & arm64)**: Extract the ZIP, launch \`kerf.exe\`, and open the app menu (\`☰\`) or Command Palette (\`Ctrl+K\`) -> **Install CLI Command…** to install into \`%LOCALAPPDATA%\\Programs\\kerf\`, add user \`PATH\`, and create a Start Menu shortcut (no admin required).
+- **Linux (Wayland + X11, or Wayland-only)**: Extract the tarball, launch \`kerf\`, and choose \`☰\` -> **Install CLI Command…** to link \`~/.local/bin/kerf\`.
+
+Or let your coding agent install \`kerf\` and wire up its own skill — see [agents.html](agents.html).
+
 ## Build from source (Go 1.26+)
 
 \`\`\`bash
 git clone https://github.com/justintout/kerf.git
 cd kerf
-make build          # Linux (Wayland + X11)
-make build-macos    # macOS Universal Kerf.app bundle
+make build          # Linux Wayland + X11 (needs Gio C dev headers; see README)
+make build-wayland  # Linux pure Wayland-only (-tags nox11)
+make build-macos    # macOS Kerf.app bundle (current arch)
 make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
 \`\`\`
 
@@ -376,12 +388,15 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
 
 | Key | Action |
 | :--- | :--- |
-| \`Ctrl/Cmd + K\` | Command Palette (works on this site too!) |
+| \`Ctrl/Cmd + K\` | Command Palette (actions, themes, headings, files) |
 | \`1\` / \`2\` / \`3\` | Switch **Styled** / **Raw** / **Split** view |
+| \`Ctrl/Cmd + S\` | Save edits (\`Shift+S\` for Save As) |
+| \`Ctrl/Cmd + ,\` | Edit \`config.toml\` directly inside kerf |
 | \`f\` / \`o\` / \`z\` | Toggle File Drawer / TOC Outline / Zen Chrome |
 | \`t\` | Theme Picker popover |
 | \`/\` | In-document search |
-| \`Ctrl/Cmd + O\` | Native OS file picker |`,
+| \`Ctrl/Cmd + O\` | Native OS file picker |
+| \`?\` | Keyboard shortcuts modal |`,
     },
   };
 
@@ -1518,7 +1533,7 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
         const div = document.createElement("div");
         div.className = "cta-strip";
         div.innerHTML = `
-          <a class="btn primary" data-os-download href="${dl.url}"><span data-os-label>${dl.label}</span>${latestVersion ? ` (${latestVersion})` : ""}</a>
+          <a class="btn primary" data-os-download href="${dl.url}"><span data-os-label>${dl.label}</span><span data-cta-version>${latestVersion ? ` (${latestVersion})` : ""}</span></a>
           <button class="btn" type="button" data-w-split>Edit live in Split view (3)</button>
           <button class="btn" type="button" data-w-review>Roast an AI plan (--review)</button>
           <button class="btn" type="button" data-w-race>Race Electron</button>
@@ -1716,8 +1731,8 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
         box.style.margin = "8px 0 14px";
         box.innerHTML = `
           <a class="btn primary" href="${DOWNLOADS.macos.url}">macOS Universal (.dmg)</a>
-          <a class="btn primary" href="${DOWNLOADS.windows.url}">Windows (.zip)</a>
-          <a class="btn primary" href="${DOWNLOADS.linux.url}">Linux Wayland+X11 (.tar.gz)</a>
+          <a class="btn primary" href="${DOWNLOADS.windows.url}">Windows amd64 (.zip)</a>
+          <a class="btn primary" href="${DOWNLOADS.linux.url}">Linux amd64 Wayland+X11 (.tar.gz)</a>
           <a class="btn" href="https://github.com/${REPO}/releases" target="_blank" rel="noopener">All Releases &amp; Checksums →</a>
         `;
         return box;
@@ -2167,6 +2182,34 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
       applyTheme(THEMES[(idx + 1) % THEMES.length].id);
     });
 
+    // Copy-to-clipboard buttons (agents.html install/skill prompts)
+    document.querySelectorAll("[data-copy-target]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = document.getElementById(btn.dataset.copyTarget);
+        if (!target) return;
+        const text = target.textContent.trim();
+        const orig = btn.dataset.origLabel || btn.textContent;
+        btn.dataset.origLabel = orig;
+        const done = () => {
+          btn.textContent = "Copied!";
+          clearTimeout(btn._copyTimer);
+          btn._copyTimer = setTimeout(() => { btn.textContent = orig; }, 1800);
+        };
+        if (navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText(text).then(done).catch(() => {});
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand("copy"); done(); } catch {}
+          ta.remove();
+        }
+      });
+    });
+
     // Fetch latest release tag
     fetch(`https://api.github.com/repos/${REPO}/releases/latest`)
       .then((r) => (r.ok ? r.json() : null))
@@ -2174,6 +2217,7 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
         if (!rel?.tag_name) return;
         latestVersion = `v${rel.tag_name.replace(/^v/, "")}`;
         document.querySelectorAll("[data-latest-version]").forEach((el) => (el.textContent = latestVersion));
+        document.querySelectorAll("[data-cta-version]").forEach((el) => (el.textContent = ` (${latestVersion})`));
       })
       .catch(() => {});
 

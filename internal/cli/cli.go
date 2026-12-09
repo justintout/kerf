@@ -247,6 +247,7 @@ func BuildSchema() Schema {
 			{Name: "--review", Type: "bool", Default: "false", Description: "Agent review mode: inline block notes + Approve (exit 0) / Request Changes (exit 10) / Dismiss (exit 20) emitting JSON"},
 			{Name: "--review-out", Type: "path", Description: "Write --review JSON result to this file in addition to stdout"},
 			{Name: "--reuse", Type: "bool", Default: "false", Description: "Reuse an existing kerf window over local IPC (~15ms)"},
+			{Name: "--ipc-addr", Type: "string", Default: "auto", Description: "Override IPC socket/endpoint address for --reuse"},
 			{Name: "--new-window", Type: "bool", Default: "false", Description: "Force a new independent window even if reuse_window=true in config"},
 			{Name: "--topmost", Type: "bool", Default: "false", Description: "Keep window floating always-on-top"},
 			{Name: "--outline", Type: "bool", Default: "false", Description: "Open Table of Contents sidebar on launch"},
@@ -298,7 +299,7 @@ func PrintHelp(w io.Writer) {
 	fmt.Fprintf(w, "  f / o / z    Toggle File Drawer / TOC Outline / Chrome (Full/Minimal/Zen)\n")
 	fmt.Fprintf(w, "  / or Ctrl+F  Find in document (n / N next / prev match)\n")
 	fmt.Fprintf(w, "  j / k / g /G Scroll down / up / top / bottom (d/u half-page)\n")
-	fmt.Fprintf(w, "  t            Cycle color theme    +/- / 0  Zoom font size\n")
+	fmt.Fprintf(w, "  t            Open theme picker    +/- / 0  Zoom font size\n")
 	fmt.Fprintf(w, "  Ctrl/Cmd+S   Save edits (Shift+S for Save As)\n")
 	fmt.Fprintf(w, "  ?            Show keyboard shortcuts\n")
 }

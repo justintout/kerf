@@ -51,19 +51,44 @@
         <span>Agents &amp; CLI Reference</span>
       </h1>
       <p class="scribble-aside">The no-nonsense static reference sheet for coding agents, shell scripts, and humans who want the exact flags.</p>
-      <p class="md-p">Flags can appear anywhere on the command line (before or after filenames). Pipe ephemeral reports, block on human-in-the-loop reviews with deterministic JSON, or reuse a running window in ~15ms.</p>
+      <p class="md-p">Flags can appear anywhere on the command line (before or after filenames). Pipe ephemeral reports or Mermaid diagrams over stdin, stream growing output live before EOF, block on human-in-the-loop reviews with deterministic JSON, or reuse a running window in ~15ms.</p>
 
-      <h2 class="md-h2" id="skill">Add the agent skill</h2>
-      <p class="md-p">A skill file ships embedded inside the <code>kerf</code> binary so your coding agent knows when and how to open Markdown, stream live output, and run <code>--review</code> gates. Run <code>kerf skill</code> to print the copy matching your installed version.</p>
+      <aside class="widget-box" aria-labelledby="agent-install-heading" style="margin:18px 0">
+        <div class="widget-head">
+          <span id="agent-install-heading">Have your coding agent install kerf for you</span>
+          <button class="chip-btn" type="button" data-copy-target="agent-install-prompt" aria-label="Copy agent install prompt">Copy prompt</button>
+        </div>
+        <div class="widget-body">
+          <p class="md-p" style="margin:0 0 10px">Don't want to click through release downloads? Paste this prompt into Claude Code, Codex, Cursor, or any coding agent with shell access and it will install <code>kerf</code>, put it on your <code>PATH</code>, and wire up its own skill:</p>
+          <pre class="md-pre" style="margin:0"><code id="agent-install-prompt">Install the latest release of kerf (https://github.com/justintout/kerf/releases/latest) for my OS and CPU architecture, make sure the `kerf` CLI is on my PATH (`kerf --version`), and then run `kerf skill` and install its output as a skill (or in your standing instructions) so you can open Markdown, diagrams, and `--review` gates for me.</code></pre>
+        </div>
+      </aside>
 
-      <pre class="md-pre"><code># Claude Code (personal skill available in every project)
-mkdir -p ~/.claude/skills/kerf
+      <h2 class="md-h2" id="skill">Already installed? Add the agent skill</h2>
+      <p class="md-p">A skill file ships embedded inside the <code>kerf</code> binary so your coding agent knows when and how to open Markdown, render any of the 9 native Mermaid diagram types, stream live output, and run <code>--review</code> gates. Run <code>kerf skill</code> to print the copy matching your installed version.</p>
+
+      <div class="widget-box" style="margin:12px 0">
+        <div class="widget-head">
+          <span>Claude Code (personal skill available in every project)</span>
+          <button class="chip-btn" type="button" data-copy-target="claude-skill-cmd" aria-label="Copy Claude Code skill command">Copy</button>
+        </div>
+        <div class="widget-body" style="padding:0">
+          <pre class="md-pre" style="margin:0;border:0;border-radius:0"><code id="claude-skill-cmd">mkdir -p ~/.claude/skills/kerf
 kerf skill &gt; ~/.claude/skills/kerf/SKILL.md</code></pre>
+        </div>
+      </div>
 
       <p class="md-p">For other agents, paste this prompt so the agent installs the skill where its own harness looks for skills (or grab <a href="https://github.com/justintout/kerf/blob/main/skills/kerf/SKILL.md">skills/kerf/SKILL.md</a> on GitHub):</p>
 
-      <pre class="md-pre"><code>Run `kerf skill` and install its output as a skill, or add it to your
-standing instructions, so you can open Markdown and run --review gates with kerf.</code></pre>
+      <div class="widget-box" style="margin:12px 0">
+        <div class="widget-head">
+          <span>Prompt for any coding agent</span>
+          <button class="chip-btn" type="button" data-copy-target="skill-only-prompt" aria-label="Copy skill prompt">Copy prompt</button>
+        </div>
+        <div class="widget-body" style="padding:0">
+          <pre class="md-pre" style="margin:0;border:0;border-radius:0"><code id="skill-only-prompt">Run `kerf skill` and install its output as a skill, or add it to your standing instructions, so you can open Markdown and run --review gates with kerf.</code></pre>
+        </div>
+      </div>
 
       <h2 class="md-h2">Human-in-the-loop <code>--review</code></h2>
       <p class="md-p">Pop a rendered plan or spec for approval. Humans click any block to attach line-anchored notes, and <code>kerf</code> emits JSON to stdout (plus optional <code>--review-out</code>) and exits with a deterministic code.</p>
@@ -71,7 +96,7 @@ standing instructions, so you can open Markdown and run --review gates with kerf
       <pre class="md-pre"><code># Block until the human approves, requests changes, or dismisses
 kerf plan.md --review --review-out review.json
 
-# Works with piped stdin too
+# Works with piped stdin too (no temp file required)
 cat generated-spec.md | kerf - --title="Migration Plan" --review</code></pre>
 
       <div class="md-table-wrap" style="margin:12px 0">
@@ -100,8 +125,11 @@ cat generated-spec.md | kerf - --title="Migration Plan" --review</code></pre>
   ]
 }</code></pre>
 
-      <h2 class="md-h2">Live streaming &amp; warm <code>--reuse</code> IPC</h2>
-      <pre class="md-pre"><code># Stream Markdown incrementally before EOF (auto-scrolls as chunks arrive)
+      <h2 class="md-h2">Stdin piping, live streaming &amp; warm <code>--reuse</code> IPC</h2>
+      <pre class="md-pre"><code># Pipe ephemeral Markdown straight from stdout (omitting '-' also works on pipes)
+printf "# Build Report\n\nAll checks passed.\n" | kerf - --title="Report" --quit-on-esc
+
+# Stream Markdown incrementally before EOF (auto-scrolls as chunks arrive)
 stream-markdown | kerf - --follow --chrome=minimal --quit-on-esc
 
 # Open in an already-running kerf window in ~15ms via local IPC
@@ -111,9 +139,9 @@ kerf report.md --reuse --anchor=#summary
 kerf --help-json</code></pre>
 
       <div class="md-quote tip" style="margin:14px 0">
-        <span class="md-quote-title">Install the <code>kerf</code> CLI command</span>
-        Open <code>kerf</code> and choose <strong>Install CLI Command…</strong> from the app menu (or Command Palette <kbd>Ctrl/Cmd+K</kbd>):
-        macOS links <code>/usr/local/bin/kerf</code>, Linux links <code>~/.local/bin/kerf</code>, and Windows installs to <code>%LOCALAPPDATA%\Programs\kerf</code> and adds it to your user <code>PATH</code>.
+        <span class="md-quote-title">Install the <code>kerf</code> CLI command from the desktop app</span>
+        Open <code>kerf</code> and choose <strong>Install CLI Command…</strong> from the app menu (<code>☰</code> on Linux/Windows, <strong>Kerf</strong> menu on macOS) or Command Palette (<kbd>Ctrl/Cmd+K</kbd>):
+        macOS links <code>/usr/local/bin/kerf</code>, Linux links <code>~/.local/bin/kerf</code>, and Windows installs to <code>%LOCALAPPDATA%\Programs\kerf</code>, adds it to your user <code>PATH</code>, and creates a Start Menu shortcut.
       </div>
 
       <h2 class="md-h2">All CLI flags</h2>
