@@ -34,9 +34,10 @@ jobs:
             gcc pkg-config libwayland-dev libx11-dev libx11-xcb-dev \
             libxkbcommon-x11-dev libgles2-mesa-dev libegl1-mesa-dev \
             libffi-dev libxcursor-dev libvulkan-dev
-      - name: Vet and build Linux (Wayland + X11)
+      - name: Vet, run UI usability tests, and build Linux (Wayland + X11)
         run: |
           go vet ./...
+          make test-ui
           make build
           make build-wayland
 
@@ -48,9 +49,10 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Vet and build macOS .app
+      - name: Vet, run UI usability tests, and build macOS .app
         run: |
           go vet ./...
+          make test-ui
           make build-macos
 
   build-windows:
@@ -61,11 +63,12 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Vet and build Windows amd64 + arm64
+      - name: Vet, run UI usability tests, and build Windows amd64 + arm64
         shell: pwsh
         run: |
           $env:CGO_ENABLED = "0"
           go vet ./...
+          go test -v ./internal/ui
           $env:GOARCH = "amd64"
           go build -trimpath -ldflags="-s -w -H windowsgui" -o dist/kerf-amd64.exe ./cmd/kerf
           $env:GOARCH = "arm64"

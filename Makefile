@@ -2,7 +2,7 @@ VERSION ?= $(shell date -u +%Y.%-m.0)
 LDFLAGS := -s -w -X github.com/justintout/kerf/internal/cli.Version=$(VERSION)
 DIST := dist
 
-.PHONY: all build build-wayland build-windows build-macos test bench perf perf-headless vet clean
+.PHONY: all build build-wayland build-windows build-macos test test-ui test-all bench perf perf-headless vet clean
 
 all: build
 
@@ -31,6 +31,13 @@ build-macos:
 ## Run all core unit tests (pure Go, no display server required)
 test:
 	go test -v ./internal/cli ./internal/config ./internal/doc ./internal/highlight ./internal/ipc ./internal/mermaid ./internal/platform ./internal/watch
+
+## Run headless UI layout, truncation, and interaction usability tests
+test-ui:
+	go test -v ./internal/ui
+
+## Run core + UI usability tests
+test-all: test test-ui
 
 ## Run parse, layout, and highlight microbenchmarks
 bench:

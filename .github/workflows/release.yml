@@ -86,8 +86,10 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Run core package tests
-        run: make test
+      - name: Run core package tests and headless performance budgets
+        run: |
+          make test
+          make perf-headless
 
   build-linux:
     name: Linux (amd64 Wayland+X11 & Wayland-only)
@@ -114,6 +116,7 @@ jobs:
           mkdir -p artifacts stage-full stage-wayland
 
           go vet ./...
+          make test-ui
 
           CGO_ENABLED=1 go build -trimpath \
             -ldflags="-s -w -X github.com/justintout/kerf/internal/cli.Version=${VERSION}" \
@@ -153,6 +156,7 @@ jobs:
           mkdir -p dist/Kerf.app/Contents/MacOS dist/Kerf.app/Contents/Resources artifacts
 
           go vet ./...
+          make test-ui
 
           CGO_ENABLED=1 GOARCH=arm64 go build -trimpath \
             -ldflags="-s -w -X github.com/justintout/kerf/internal/cli.Version=${VERSION}" \
@@ -283,6 +287,7 @@ jobs:
           $env:GOOS = "windows"
 
           go vet ./...
+          go test -v ./internal/ui
 
           if (Test-Path packaging/icon.png) {
             go run github.com/tc-hib/go-winres@v0.3.3 simply --icon packaging/icon.png --out cmd/kerf/rsrc --arch amd64

@@ -177,7 +177,11 @@ func (a *App) layoutFlushTab(gtx layout.Context, i, tabTop, tabH int, minimal bo
 						} else if hovered {
 							fg = th.Fg
 						}
-						return clk.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						// Cap tab filename width so long filenames truncate with an ellipsis
+						// instead of pushing close/add buttons or right-side controls off-screen.
+						lgtx := gtx
+						lgtx.Constraints.Max.X = gtx.Dp(180)
+						return clk.Layout(lgtx, func(gtx layout.Context) layout.Dimensions {
 							return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Body(w, font.Regular), unit.Sp(12), fg, tab.DisplayName())
 						})
 					}),
@@ -369,9 +373,31 @@ func (a *App) hamburgerButton(gtx layout.Context, clk *widget.Clickable, active 
 	})
 }
 
+func (a *App) clampedDrawerWidth(gtx layout.Context, configuredDp int, bothOpen bool) int {
+	maxTotal := gtx.Constraints.Max.X - gtx.Dp(200) // Always preserve >=200dp for the document pane
+	if maxTotal <= 0 {
+		return 0
+	}
+	w := gtx.Dp(unit.Dp(configuredDp))
+	limit := maxTotal
+	if bothOpen {
+		limit = maxTotal / 2
+	}
+	if w > limit {
+		w = limit
+	}
+	if w < gtx.Dp(80) {
+		return 0
+	}
+	return w
+}
+
 func (a *App) layoutFileDrawer(gtx layout.Context) layout.Dimensions {
 	th := a.theme
-	w := gtx.Dp(unit.Dp(a.cfg.Layout.DrawerWidth))
+	w := a.clampedDrawerWidth(gtx, a.cfg.Layout.DrawerWidth, a.showOutline)
+	if w <= 0 {
+		return layout.Dimensions{}
+	}
 	h := gtx.Constraints.Max.Y
 	gtx.Constraints = layout.Exact(image.Pt(w, h))
 	fillRect(gtx.Ops, image.Rect(0, 0, w, h), th.BgElevated)
@@ -440,7 +466,10 @@ func (a *App) layoutFileDrawer(gtx layout.Context) layout.Dimensions {
 
 func (a *App) layoutOutlineDrawer(gtx layout.Context, d *doc.Document) layout.Dimensions {
 	th := a.theme
-	w := gtx.Dp(unit.Dp(a.cfg.Layout.OutlineWidth))
+	w := a.clampedDrawerWidth(gtx, a.cfg.Layout.OutlineWidth, a.showFiles)
+	if w <= 0 {
+		return layout.Dimensions{}
+	}
 	h := gtx.Constraints.Max.Y
 	gtx.Constraints = layout.Exact(image.Pt(w, h))
 	fillRect(gtx.Ops, image.Rect(0, 0, w, h), th.BgElevated)
@@ -511,7 +540,7 @@ func (a *App) layoutStatusBar(gtx layout.Context, d *doc.Document) layout.Dimens
 	left := "No document"
 	if d != nil {
 		label := d.DisplayName()
-		if d.Path != "" {
+		if d.Path != "" && gtx.Constraints.Max.X >= gtx.Dp(680) {
 			label = d.Path
 		}
 		left = fmt.Sprintf("%s  ·  %d lines  ·  %d words  ·  %s",
@@ -539,13 +568,18 @@ func (a *App) layoutStatusBar(gtx layout.Context, d *doc.Document) layout.Dimens
 		right = a.statusNotice + "  ·  " + right
 	}
 
+	maxRightW := gtx.Constraints.Max.X * 6 / 10
 	layout.Inset{Left: unit.Dp(10), Right: unit.Dp(10), Top: unit.Dp(3)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Spacing: layout.SpaceBetween}.Layout(gtx,
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 				return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Mono(font.Normal, font.Regular), unit.Sp(10.5), th.FgMuted, left)
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return layout.Inset{Left: unit.Dp(12)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				rgtx := gtx
+				if rgtx.Constraints.Max.X > maxRightW {
+					rgtx.Constraints.Max.X = maxRightW
+				}
+				return layout.Inset{Left: unit.Dp(12)}.Layout(rgtx, func(gtx layout.Context) layout.Dimensions {
 					return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Mono(font.Normal, font.Regular), unit.Sp(10.5), th.FgMuted, right)
 				})
 			}),
@@ -557,36 +591,38 @@ func (a *App) layoutStatusBar(gtx layout.Context, d *doc.Document) layout.Dimens
 func (a *App) layoutWelcome(gtx layout.Context) layout.Dimensions {
 	th := a.theme
 	fillRect(gtx.Ops, image.Rect(0, 0, gtx.Constraints.Max.X, gtx.Constraints.Max.Y), th.Bg)
-	return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Body(font.Bold, font.Regular), unit.Sp(26), th.FgHeading, "kerf")
-			}),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return layout.Inset{Top: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Mono(font.Normal, font.Regular), unit.Sp(12.5), th.FgMuted, "kerf README.md  |  kerf ./docs/  |  cat plan.md | kerf -")
-				})
-			}),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return layout.Inset{Top: unit.Dp(20)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return a.welcomeActionButton(gtx, &a.btnWelcomeFile, "Open File…", modLabel()+"O", true)
-						}),
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return layout.Inset{Left: unit.Dp(10)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-								return a.welcomeActionButton(gtx, &a.btnWelcomeFolder, "Open Folder…", modLabel()+"Shift+O", false)
-							})
-						}),
-					)
-				})
-			}),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return layout.Inset{Top: unit.Dp(16)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Body(font.Normal, font.Regular), unit.Sp(11.5), th.FgMuted, "Press "+modLabel()+"K for Command Palette  ·  t to pick a Theme")
-				})
-			}),
-		)
+	return layout.Inset{Left: unit.Dp(16), Right: unit.Dp(16)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Body(font.Bold, font.Regular), unit.Sp(26), th.FgHeading, "kerf")
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return layout.Inset{Top: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Mono(font.Normal, font.Regular), unit.Sp(12.5), th.FgMuted, "kerf README.md  |  kerf ./docs/  |  cat plan.md | kerf -")
+					})
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return layout.Inset{Top: unit.Dp(20)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return a.welcomeActionButton(gtx, &a.btnWelcomeFile, "Open File…", modLabel()+"O", true)
+							}),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return layout.Inset{Left: unit.Dp(10)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+									return a.welcomeActionButton(gtx, &a.btnWelcomeFolder, "Open Folder…", modLabel()+"Shift+O", false)
+								})
+							}),
+						)
+					})
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return layout.Inset{Top: unit.Dp(16)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Body(font.Normal, font.Regular), unit.Sp(11.5), th.FgMuted, "Press "+modLabel()+"K for Command Palette  ·  t to pick a Theme")
+					})
+				}),
+			)
+		})
 	})
 }
 
