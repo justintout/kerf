@@ -16,6 +16,8 @@ jobs:
           go-version-file: go.mod
       - name: Run core package tests
         run: make test
+      - name: Check headless performance budgets
+        run: make perf-headless
 
   build-linux:
     name: Build Linux (Wayland + X11)

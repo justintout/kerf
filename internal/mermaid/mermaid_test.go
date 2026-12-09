@@ -72,3 +72,23 @@ func TestParseAndLayoutStateAndPie(t *testing.T) {
 		t.Fatalf("unexpected pie layout: %+v", pl)
 	}
 }
+
+func BenchmarkParseAndLayout(b *testing.B) {
+	cases := map[string]string{
+		"flowchart": "flowchart LR\n  A[CLI Input] --> B{Cached?}\n  B -->|Yes| C([Instant Paint])\n  B -->|No| D[Parse Goldmark] --> C",
+		"sequence":  "sequenceDiagram\n  participant A as Agent\n  participant E as Kerf\n  A->>E: kerf plan.md --reuse\n  E-->>A: 2ms OK",
+		"state":     "stateDiagram-v2\n  [*] --> Idle\n  Idle --> Reading : open\n  Reading --> [*]",
+		"pie":       "pie title Startup\n  \"Window\" : 93\n  \"Paint\" : 20\n  \"Go\" : 15",
+	}
+	for name, src := range cases {
+		b.Run(name, func(b *testing.B) {
+			for i := 0; i < b.N; i++ {
+				d, err := Parse(src)
+				if err != nil {
+					b.Fatal(err)
+				}
+				_ = ComputeLayout(d)
+			}
+		})
+	}
+}

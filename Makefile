@@ -2,7 +2,7 @@ VERSION ?= $(shell date -u +%Y.%-m.0)
 LDFLAGS := -s -w -X github.com/justintout/kerf/internal/cli.Version=$(VERSION)
 DIST := dist
 
-.PHONY: all build build-wayland build-windows build-macos test bench vet clean
+.PHONY: all build build-wayland build-windows build-macos test bench perf perf-headless vet clean
 
 all: build
 
@@ -29,9 +29,17 @@ build-macos:
 test:
 	go test -v ./internal/cli ./internal/config ./internal/doc ./internal/highlight ./internal/ipc ./internal/mermaid ./internal/platform ./internal/watch
 
-## Run parse & layout benchmarks
+## Run parse, layout, and highlight microbenchmarks
 bench:
-	go test -bench=. -benchmem ./internal/doc ./internal/mermaid
+	go test -bench=. -benchmem ./internal/doc ./internal/mermaid ./internal/highlight
+
+## Run full performance budget check (headless + desktop cold start & --reuse IPC)
+perf:
+	go run scripts/perf.go
+
+## Run CI-safe headless performance budget check (no display required)
+perf-headless:
+	go run scripts/perf.go -headless
 
 ## Vet all packages (uses pure-Go Windows target to check UI without Linux C headers if absent)
 vet:

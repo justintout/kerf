@@ -183,6 +183,14 @@ func TestUpdateContentAndAtomicSave(t *testing.T) {
 	}
 }
 
+func BenchmarkParseTypicalDocument(b *testing.B) {
+	src := []byte(strings.Repeat(sampleMD+"\n", 8))
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = ParseBytes("bench", "", "bench.md", src)
+	}
+}
+
 func BenchmarkParseLargeDocument(b *testing.B) {
 	large := []byte(strings.Repeat(sampleMD+"\n", 100))
 	b.ResetTimer()

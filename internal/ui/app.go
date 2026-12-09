@@ -219,6 +219,7 @@ func (a *App) Run() error {
 	go a.startBackgroundServices()
 	defer a.shutdownBackgroundServices()
 
+	benchFrame1 := os.Getenv("KERF_BENCH_FRAME1") == "1"
 	var ops op.Ops
 	for {
 		switch e := a.window.Event().(type) {
@@ -233,6 +234,9 @@ func (a *App) Run() error {
 			gtx := app.NewContext(&ops, e)
 			a.layout(gtx)
 			e.Frame(gtx.Ops)
+			if benchFrame1 {
+				os.Exit(0)
+			}
 		}
 	}
 }

@@ -63,3 +63,11 @@ func TestAsyncCache(t *testing.T) {
 		t.Fatalf("expected cached lines after ready callback")
 	}
 }
+
+func BenchmarkTokenizeGo(b *testing.B) {
+	code := "package main\nimport \"fmt\"\nfunc fib(n int) int {\n\tif n <= 1 { return n }\n\treturn fib(n-1) + fib(n-2)\n}\nfunc main() { fmt.Println(fib(10)) }\n"
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = Tokenize("go", code)
+	}
+}
