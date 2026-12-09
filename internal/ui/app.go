@@ -118,6 +118,8 @@ type App struct {
 	paletteNeedFocus bool
 	paletteInput     widget.Editor
 	paletteIdx       int
+	paletteBackdrop  widget.Clickable
+	paletteCardTag   int
 
 	searchOpen      bool
 	searchNeedFocus bool
@@ -331,7 +333,9 @@ func (a *App) OpenURL(u *url.URL) {
 		return
 	}
 	uCopy := *u
-	a.post(func() {
+	// Dispatch off the main goroutine so Window.Invalidate never runs re-entrantly
+	// inside Gio's global event callback.
+	go a.post(func() {
 		if uCopy.Scheme == "file" || uCopy.Scheme == "" {
 			p := uCopy.Path
 			if unesc, err := url.PathUnescape(p); err == nil {
@@ -387,7 +391,11 @@ func (a *App) dispatchAction(ev platform.MenuEvent) {
 	case platform.ActionFind:
 		a.openSearch()
 	case platform.ActionPalette:
-		a.openPalette()
+		if a.paletteOpen {
+			a.closePalette()
+		} else {
+			a.openPalette()
+		}
 	case platform.ActionZoomIn:
 		a.adjustFontSize(1.5)
 	case platform.ActionZoomOut:

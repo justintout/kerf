@@ -26,10 +26,13 @@ func goKerfMenuDispatch(action C.int, arg *C.char) {
 	h := macMenuHandler
 	macMenuMu.RUnlock()
 	if h != nil {
-		h(MenuEvent{
+		// Copy arg before returning to Objective-C and dispatch off the Cocoa main
+		// thread so Gio's Window.Invalidate never runs re-entrantly inside a menu callback.
+		ev := MenuEvent{
 			Action: Action(action),
 			Arg:    C.GoString(arg),
-		})
+		}
+		go h(ev)
 	}
 }
 

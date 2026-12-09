@@ -29,6 +29,8 @@ func (a *App) handleKeys(gtx layout.Context) {
 				key.Filter{Name: key.NameEscape},
 				key.Filter{Name: key.NameUpArrow},
 				key.Filter{Name: key.NameDownArrow},
+				key.Filter{Name: "K", Required: key.ModShortcut},
+				key.Filter{Name: "P", Required: key.ModShortcut},
 			)
 			if !ok {
 				break
@@ -38,7 +40,7 @@ func (a *App) handleKeys(gtx layout.Context) {
 				continue
 			}
 			switch ke.Name {
-			case key.NameEscape:
+			case key.NameEscape, "K", "P":
 				a.closePalette()
 			case key.NameUpArrow:
 				if a.paletteIdx > 0 {

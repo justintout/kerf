@@ -6,9 +6,12 @@ import (
 	"strings"
 
 	"gioui.org/font"
+	"gioui.org/io/event"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"github.com/justintout/kerf/internal/config"
@@ -253,8 +256,15 @@ func (a *App) layoutPaletteOverlay(gtx layout.Context) layout.Dimensions {
 		}
 	}
 
-	// Dim backdrop
+	// Click-outside dimmed backdrop dismisses the palette cleanly.
+	if a.paletteBackdrop.Clicked(gtx) {
+		a.closePalette()
+		return layout.Dimensions{Size: gtx.Constraints.Max}
+	}
 	fillRect(gtx.Ops, image.Rect(0, 0, gtx.Constraints.Max.X, gtx.Constraints.Max.Y), config.WithAlpha(th.Bg, 150))
+	a.paletteBackdrop.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Dimensions{Size: gtx.Constraints.Max}
+	})
 
 	modalW := min(gtx.Dp(540), gtx.Constraints.Max.X-gtx.Dp(32))
 	maxItems := min(len(items), 10)
@@ -271,6 +281,14 @@ func (a *App) layoutPaletteOverlay(gtx layout.Context) layout.Dimensions {
 	defer stack.Pop()
 
 	r := image.Rect(0, 0, modalW, modalH)
+	for {
+		if _, ok := gtx.Event(pointer.Filter{Target: &a.paletteCardTag, Kinds: pointer.Press}); !ok {
+			break
+		}
+	}
+	cardClip := clip.Rect(r).Push(gtx.Ops)
+	defer cardClip.Pop()
+	event.Op(gtx.Ops, &a.paletteCardTag)
 	fillRRect(gtx.Ops, r, gtx.Dp(8), th.BgElevated)
 	strokeRRect(gtx.Ops, r, gtx.Dp(8), 1.2, th.Border)
 
