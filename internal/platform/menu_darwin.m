@@ -48,6 +48,7 @@ void installMacMenuBar(const char **themes, int themeCount) {
         [menubar addItem:appItem];
         NSMenu *appMenu = [[NSMenu alloc] initWithTitle:@"Kerf"];
         addActionItem(appMenu, @"Settings (config.toml)…", @",", NSEventModifierFlagCommand, 3, nil);
+        addActionItem(appMenu, @"Install CLI Command…", @"", 0, 21, nil);
         [appMenu addItem:[NSMenuItem separatorItem]];
         [appMenu addItemWithTitle:@"Hide Kerf" action:@selector(hide:) keyEquivalent:@"h"];
         [appMenu addItem:[NSMenuItem separatorItem]];

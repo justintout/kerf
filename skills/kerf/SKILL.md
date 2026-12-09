@@ -15,11 +15,7 @@ Flags can appear before or after positional arguments. Run `kerf --help-json` fo
 kerf --version
 ```
 
-If `kerf` is not on `PATH` on macOS, try `/Applications/Kerf.app/Contents/MacOS/kerf --version` and let the user know they can symlink it with:
-
-```bash
-ln -sf /Applications/Kerf.app/Contents/MacOS/kerf /usr/local/bin/kerf
-```
+If `kerf` is not on `PATH` on macOS, try `/Applications/Kerf.app/Contents/MacOS/kerf --version` and let the user know they can choose **Kerf -> Install CLI Command…** inside the app (or run `sudo ln -sf /Applications/Kerf.app/Contents/MacOS/kerf /usr/local/bin/kerf`). On Linux and Windows, **Menu -> Install CLI Command…** installs `kerf` to `~/.local/bin/kerf` or `%LOCALAPPDATA%\Programs\kerf` and adds it to `PATH`.
 
 ## Open a document for the user to read
 

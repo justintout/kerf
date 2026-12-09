@@ -155,12 +155,17 @@ func (a *App) layoutThemeMenuOverlay(gtx layout.Context) layout.Dimensions {
 
 func (a *App) buildAppMenuEntries() []menuEntry {
 	m := modLabel()
+	cliLabel := "Install CLI Command…"
+	if a.cliInstalled {
+		cliLabel = "Reinstall CLI Command…"
+	}
 	return []menuEntry{
 		{Label: "Open File…", Shortcut: m + "O", Run: func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenFiles}) }},
 		{Label: "Open Folder…", Shortcut: m + "Shift+O", Run: func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenFolder}) }},
 		{Label: "Save", Shortcut: m + "S", Run: func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionSave}) }},
 		{Label: "Save As…", Shortcut: m + "Shift+S", Run: func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionSaveAs}) }},
 		{Label: "Edit config.toml…", Shortcut: m + ",", Run: func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenConfig}) }},
+		{Label: cliLabel, Run: func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionInstallCLI}) }},
 		{Divider: true},
 		{Label: "Reload Document", Shortcut: m + "R", Run: func() { a.reloadActiveDoc() }},
 		{Label: "Command Palette…", Shortcut: m + "K", Run: func() { a.openPalette() }},

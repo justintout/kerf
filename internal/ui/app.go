@@ -140,6 +140,7 @@ type App struct {
 	styledViewport     image.Rectangle
 	shouldClose        bool
 	dialogOpen         bool
+	cliInstalled       bool
 }
 
 // NewApp creates the immediate-mode UI shell ready to paint Frame 1 immediately.
@@ -258,6 +259,10 @@ func (a *App) startBackgroundServices() {
 		a.post(func() {
 			a.dispatchAction(ev)
 		})
+	})
+	installed := platform.IsCLIInstalled()
+	a.post(func() {
+		a.cliInstalled = installed
 	})
 
 	// 1b. Non-blocking incremental stdin streaming (if piped)
@@ -400,6 +405,8 @@ func (a *App) dispatchAction(ev platform.MenuEvent) {
 		a.saveActiveDoc()
 	case platform.ActionSaveAs:
 		a.promptSaveAs()
+	case platform.ActionInstallCLI:
+		a.installCLI()
 	}
 }
 
@@ -473,6 +480,36 @@ func (a *App) openConfigInEditor() {
 	}
 	platform.OpenInSystem(path)
 	a.notify("Opened " + filepath.Base(path))
+}
+
+func (a *App) installCLI() {
+	if a.dialogOpen {
+		return
+	}
+	a.dialogOpen = true
+	go func() {
+		res, err := platform.InstallCLI()
+		installed := platform.IsCLIInstalled()
+		a.post(func() {
+			a.dialogOpen = false
+			a.cliInstalled = installed
+			if err != nil {
+				a.notify("CLI install error: " + err.Error())
+				return
+			}
+			if res.Canceled {
+				return
+			}
+			switch {
+			case res.NeedsNewShell:
+				a.notify("Installed CLI (open a new terminal)")
+			case res.NeedsPathHint:
+				a.notify("Installed " + res.Path + " (add dir to PATH)")
+			default:
+				a.notify("Installed CLI: " + res.Path)
+			}
+		})
+	}()
 }
 
 func (a *App) applyIPCRequest(req ipc.OpenRequest) {

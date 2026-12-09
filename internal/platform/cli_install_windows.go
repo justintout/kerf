@@ -1,0 +1,176 @@
+//go:build windows
+
+package platform
+
+import (
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
+)
+
+func windowsCLIDir() (string, error) {
+	base := os.Getenv("LOCALAPPDATA")
+	if base == "" {
+		var err error
+		base, err = os.UserConfigDir()
+		if err != nil {
+			return "", err
+		}
+	}
+	return filepath.Join(base, "Programs", "kerf"), nil
+}
+
+// IsCLIInstalled reports whether `kerf` is reachable on PATH or installed in %LOCALAPPDATA%\Programs\kerf.
+func IsCLIInstalled() bool {
+	exe, err := currentExecutable()
+	if err != nil {
+		return false
+	}
+	if lookPathMatchesCurrent(exe) {
+		return true
+	}
+	dir, err := windowsCLIDir()
+	if err != nil {
+		return false
+	}
+	target := filepath.Join(dir, "kerf.exe")
+	if _, err := os.Stat(target); err != nil {
+		return false
+	}
+	userPath, _ := readUserEnvPath()
+	return pathContainsDir(userPath, dir) || pathContainsDir(os.Getenv("PATH"), dir)
+}
+
+// InstallCLI installs kerf.exe into %LOCALAPPDATA%\Programs\kerf and adds that
+// folder to the current user's PATH without requiring administrator privileges.
+func InstallCLI() (CLIInstallResult, error) {
+	exe, err := currentExecutable()
+	if err != nil {
+		return CLIInstallResult{}, err
+	}
+	dir, err := windowsCLIDir()
+	if err != nil {
+		return CLIInstallResult{}, err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return CLIInstallResult{}, err
+	}
+	target := filepath.Join(dir, "kerf.exe")
+	if !sameExecutablePath(exe, target) {
+		if err := copyFileAtomic(exe, target); err != nil {
+			return CLIInstallResult{}, err
+		}
+	}
+
+	addedPath, err := ensureUserEnvPath(dir)
+	if err != nil {
+		return CLIInstallResult{}, err
+	}
+	if addedPath {
+		broadcastEnvChange()
+	}
+	return CLIInstallResult{
+		Path:          target,
+		NeedsNewShell: addedPath,
+	}, nil
+}
+
+func copyFileAtomic(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+
+	tmp, err := os.CreateTemp(filepath.Dir(dst), "kerf-install-*.exe")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+
+	if _, err := io.Copy(tmp, in); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, dst); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
+}
+
+func readUserEnvPath() (string, error) {
+	k, err := registry.OpenKey(registry.CURRENT_USER, `Environment`, registry.QUERY_VALUE)
+	if err != nil {
+		return "", err
+	}
+	defer k.Close()
+	val, _, err := k.GetStringValue("Path")
+	if err == registry.ErrNotExist {
+		return "", nil
+	}
+	return val, err
+}
+
+func ensureUserEnvPath(dir string) (bool, error) {
+	k, _, err := registry.CreateKey(registry.CURRENT_USER, `Environment`, registry.QUERY_VALUE|registry.SET_VALUE)
+	if err != nil {
+		return false, err
+	}
+	defer k.Close()
+
+	cur, valType, err := k.GetStringValue("Path")
+	if err != nil && err != registry.ErrNotExist {
+		return false, err
+	}
+	if pathContainsDir(cur, dir) {
+		return false, nil
+	}
+
+	next := dir
+	if trimmed := strings.TrimRight(cur, ";"); trimmed != "" {
+		next = trimmed + ";" + dir
+	}
+	if valType == registry.EXPAND_SZ {
+		return true, k.SetExpandStringValue("Path", next)
+	}
+	return true, k.SetStringValue("Path", next)
+}
+
+func broadcastEnvChange() {
+	user32 := windows.NewLazySystemDLL("user32.dll")
+	proc := user32.NewProc("SendMessageTimeoutW")
+	envPtr, err := windows.UTF16PtrFromString("Environment")
+	if err != nil {
+		return
+	}
+	const (
+		hwndBroadcast   = 0xffff
+		wmSettingChange = 0x001A
+		smtoAbortIfHung = 0x0002
+	)
+	var result uintptr
+	_, _, _ = proc.Call(
+		hwndBroadcast,
+		wmSettingChange,
+		0,
+		uintptr(unsafe.Pointer(envPtr)),
+		smtoAbortIfHung,
+		1000,
+		uintptr(unsafe.Pointer(&result)),
+	)
+}

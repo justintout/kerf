@@ -159,8 +159,8 @@ Install `packaging/linux/kerf.desktop` into `~/.local/share/applications/` for d
 ### macOS (Zero-Bounce `.app` Bundle + CLI)
 ```bash
 make build-macos
-ln -sf "$(pwd)/dist/Kerf.app/Contents/MacOS/kerf" /usr/local/bin/kerf
 ```
+Open `Kerf.app` and choose **Kerf -> Install CLI Command…** (or run `sudo ln -sf "$(pwd)/dist/Kerf.app/Contents/MacOS/kerf" /usr/local/bin/kerf`). On Linux and Windows, **Menu -> Install CLI Command…** installs `kerf` into `~/.local/bin/kerf` or `%LOCALAPPDATA%\Programs\kerf` (updating user `PATH`).
 Packaging inside `Kerf.app` with `packaging/macos/Info.plist` registers native Cocoa lifecycle + `.md` file associations and eliminates macOS CLI dock-bounce delays.
 
 ### Windows (Pure Go, Zero CGO)

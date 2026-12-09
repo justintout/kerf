@@ -43,6 +43,11 @@ func (a *App) buildPaletteItems(query string) []paletteItem {
 	add("File", "Save Document", modLabel()+"S", func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionSave}) })
 	add("File", "Save Document As…", modLabel()+"Shift+S", func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionSaveAs}) })
 	add("Config", "Edit config.toml…", modLabel()+",", func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenConfig}) })
+	cliPaletteLabel := "Install CLI Command (add kerf to PATH)…"
+	if a.cliInstalled {
+		cliPaletteLabel = "Reinstall CLI Command (kerf on PATH)…"
+	}
+	add("Config", cliPaletteLabel, "", func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionInstallCLI}) })
 	add("View", "Mode: Styled", "1", func() { a.mode = config.ModeStyled })
 	add("View", "Mode: Raw Markdown", "2", func() { a.mode = config.ModeRaw })
 	add("View", "Mode: Split (Styled + Raw)", "3", func() { a.mode = config.ModeSplit })
