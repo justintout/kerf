@@ -22,7 +22,8 @@ type menuEntry struct {
 
 func modLabel() string {
 	if runtime.GOOS == "darwin" {
-		return "⌘"
+		// Embedded Go fonts do not include U+2318 (⌘), so use plain ASCII.
+		return "Cmd+"
 	}
 	return "Ctrl+"
 }
