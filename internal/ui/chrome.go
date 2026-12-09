@@ -151,57 +151,60 @@ func (a *App) layoutFlushTab(gtx layout.Context, i, tabTop, tabH int, minimal bo
 	return layout.Inset{Top: unit.Dp(float32(tabTop) / gtx.Metric.PxPerDp), Right: unit.Dp(2)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		m := op.Record(gtx.Ops)
 		tgtx := gtx
-		tgtx.Constraints.Min.Y = tabH
+		tgtx.Constraints.Min = image.Pt(0, tabH)
 		tgtx.Constraints.Max.Y = tabH
 
-		d := layout.Inset{Left: unit.Dp(12), Right: unit.Dp(10)}.Layout(tgtx, func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					if !tab.Dirty {
-						return layout.Dimensions{}
-					}
-					return layout.Inset{Right: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						sz := gtx.Dp(6)
-						drawCircle(gtx.Ops, f32.Pt(float32(sz)/2, float32(sz)/2), float32(sz)/2, th.Accent, color.NRGBA{}, 0)
-						return layout.Dimensions{Size: image.Pt(sz, sz)}
-					})
-				}),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					fg := th.FgMuted
-					w := font.Medium
-					if active {
-						fg = th.FgHeading
-						w = font.SemiBold
-					} else if hovered {
-						fg = th.Fg
-					}
-					return clk.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Body(w, font.Regular), unit.Sp(12), fg, tab.DisplayName())
-					})
-				}),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					if !showClose {
-						return layout.Dimensions{}
-					}
-					return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						sz := gtx.Dp(14)
-						return closeClk.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-							if active || hovered {
-								col := config.WithAlpha(th.FgMuted, 170)
-								if closeClk.Hovered() {
-									fillRRect(gtx.Ops, image.Rect(0, 0, sz, sz), gtx.Dp(3), th.BgHover)
-									col = th.Caution
-								}
-								p := float32(gtx.Dp(4))
-								q := float32(sz) - p
-								drawLine(gtx.Ops, f32.Pt(p, p), f32.Pt(q, q), 1.3, col, false)
-								drawLine(gtx.Ops, f32.Pt(q, p), f32.Pt(p, q), 1.3, col, false)
-							}
+		d := layout.Inset{Top: unit.Dp(1), Left: unit.Dp(12), Right: unit.Dp(10)}.Layout(tgtx, func(gtx layout.Context) layout.Dimensions {
+			return layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min = image.Point{}
+				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						if !tab.Dirty {
+							return layout.Dimensions{}
+						}
+						return layout.Inset{Right: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							sz := gtx.Dp(6)
+							drawCircle(gtx.Ops, f32.Pt(float32(sz)/2, float32(sz)/2), float32(sz)/2, th.Accent, color.NRGBA{}, 0)
 							return layout.Dimensions{Size: image.Pt(sz, sz)}
 						})
-					})
-				}),
-			)
+					}),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						fg := th.FgMuted
+						w := font.Medium
+						if active {
+							fg = th.FgHeading
+							w = font.SemiBold
+						} else if hovered {
+							fg = th.Fg
+						}
+						return clk.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Body(w, font.Regular), unit.Sp(12), fg, tab.DisplayName())
+						})
+					}),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						if !showClose {
+							return layout.Dimensions{}
+						}
+						return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							sz := gtx.Dp(14)
+							return closeClk.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								if active || hovered {
+									col := config.WithAlpha(th.FgMuted, 170)
+									if closeClk.Hovered() {
+										fillRRect(gtx.Ops, image.Rect(0, 0, sz, sz), gtx.Dp(3), th.BgHover)
+										col = th.Caution
+									}
+									p := float32(gtx.Dp(4))
+									q := float32(sz) - p
+									drawLine(gtx.Ops, f32.Pt(p, p), f32.Pt(q, q), 1.3, col, false)
+									drawLine(gtx.Ops, f32.Pt(q, p), f32.Pt(p, q), 1.3, col, false)
+								}
+								return layout.Dimensions{Size: image.Pt(sz, sz)}
+							})
+						})
+					}),
+				)
+			})
 		})
 		call := m.Stop()
 
