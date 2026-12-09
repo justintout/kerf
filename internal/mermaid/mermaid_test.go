@@ -1,6 +1,10 @@
 package mermaid
 
-import "testing"
+import (
+	"os"
+	"strings"
+	"testing"
+)
 
 func TestParseAndLayoutFlowchart(t *testing.T) {
 	src := `flowchart LR
@@ -218,6 +222,36 @@ func TestGanttTimelineAndGitGraph(t *testing.T) {
 	ggl := ComputeLayout(ggd)
 	if len(ggl.GitLanes) != 2 || len(ggl.GitCommits) != 5 || len(ggl.GitLinks) < 5 {
 		t.Fatalf("unexpected GitGraph layout: lanes=%d commits=%d links=%d", len(ggl.GitLanes), len(ggl.GitCommits), len(ggl.GitLinks))
+	}
+}
+
+func TestMermaidGalleryFile(t *testing.T) {
+	raw, err := os.ReadFile("../../docs/mermaid-gallery.md")
+	if err != nil {
+		t.Fatalf("read mermaid-gallery.md: %v", err)
+	}
+	parts := strings.Split(string(raw), "```mermaid\n")
+	if len(parts)-1 != 9 {
+		t.Fatalf("expected 9 mermaid blocks in gallery, got %d", len(parts)-1)
+	}
+	seenKinds := make(map[DiagramKind]bool)
+	for i, part := range parts[1:] {
+		end := strings.Index(part, "\n```")
+		if end < 0 {
+			t.Fatalf("unterminated mermaid block #%d", i+1)
+		}
+		d, err := Parse(part[:end])
+		if err != nil {
+			t.Fatalf("gallery block #%d parse error: %v", i+1, err)
+		}
+		l := ComputeLayout(d)
+		if l == nil || l.Width <= 0 || l.Height <= 0 {
+			t.Fatalf("gallery block #%d produced empty layout", i+1)
+		}
+		seenKinds[d.Kind] = true
+	}
+	if len(seenKinds) != 9 {
+		t.Fatalf("expected 9 distinct diagram kinds, got %d", len(seenKinds))
 	}
 }
 

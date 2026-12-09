@@ -276,12 +276,12 @@ Need the static reference for your agent's context? See [agents.html](agents.htm
     },
 
     "MERMAID.md": {
-      tag: "GPU",
+      tag: "9 types",
       content: `# Diagrams without a web browser
 
-We wrote a Mermaid parser & layout engine from scratch in stdlib Go so you don't need 140 MB of Chromium just to draw three boxes and an arrow.
+We wrote a Mermaid parser & layout engine from scratch in stdlib Go so you don't need 140 MB of Chromium just to draw architecture diagrams.
 
-//scribble Pick a preset below, or hit 3 (Split) and edit the mermaid code block live.
+//scribble Pick any of the 9 diagram types below, or hit 3 (Split) and edit the mermaid code block live.
 
 {{mermaid-lab}}
 
@@ -295,12 +295,19 @@ flowchart LR
   Pain -->|regret| Kerf
 \`\`\`
 
-## Supported natively in pure Go
+## Supported natively in pure Go (9 diagram types)
 
-- \`flowchart\` / \`graph\` (\`LR\`, \`RL\`, \`TD\`, \`BT\`) with rounded, diamond, and cylinder nodes
-- \`sequenceDiagram\` with actors, arrows, and activation lifelines
-- \`stateDiagram-v2\` with transitions and start/end dots
-- \`pie\` charts painted straight onto Gio GPU vector paths`,
+- \`flowchart\` / \`graph\` (\`LR\`, \`RL\`, \`TD\`, \`BT\`) with subgraphs, database cylinders \`[(DB)]\`, rounded, stadium, and diamond nodes
+- \`sequenceDiagram\` with actors, \`alt\`/\`opt\`/\`loop\`/\`par\` blocks, \`Note\` boxes, and self-loops
+- \`stateDiagram-v2\` with transitions and start/end markers
+- \`pie\` charts painted straight onto Gio GPU vector paths
+- \`erDiagram\` with entity attribute cards (\`PK\`/\`FK\`/\`UK\`) and crow's-foot cardinality
+- \`classDiagram\` with stereotypes, fields, methods, and UML connectors
+- \`gantt\` schedules with sections, \`after\` dependencies, status bars, and milestones
+- \`timeline\` roadmaps with sections, chronological spine, and event cards
+- \`gitGraph\` commit histories with colored branch lanes, merges, tags, and cherry-picks
+
+Want all 9 diagrams in one file to open in the desktop app? Grab [docs/mermaid-gallery.md](https://github.com/justintout/kerf/blob/main/docs/mermaid-gallery.md).`,
     },
 
     "SPEED.md": {
@@ -380,16 +387,17 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
 
   /* ----------------------------------------------------------------
      MINI PURE-JS MERMAID -> THEME-REACTIVE SVG RENDERER
-     (Supports flowchart LR/TD, pie, and sequenceDiagram live!)
+     (Supports all 9 kerf diagram types live in the active theme!)
      ---------------------------------------------------------------- */
   function renderMermaidSVG(code) {
     const lines = code.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("%%"));
     const head = (lines[0] || "").toLowerCase();
+    const palette = ["var(--accent)", "var(--tip)", "var(--note)", "var(--warning)", "var(--caution)"];
 
     // 1. PIE CHART
     if (head.startsWith("pie")) {
       const titleLine = lines.find((l) => l.toLowerCase().startsWith("title "));
-      const title = titleLine ? titleLine.slice(6).trim() : "";
+      const title = titleLine ? titleLine.slice(6).trim() : (head.includes("title ") ? lines[0].slice(head.indexOf("title ") + 6).trim() : "");
       const slices = [];
       for (const l of lines.slice(1)) {
         const m = l.match(/^"([^"]+)"\s*:\s*([0-9.]+)/);
@@ -397,7 +405,7 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
       }
       if (!slices.length) return `<svg viewBox="0 0 320 80"><text x="160" y="44" text-anchor="middle" fill="var(--fg-muted)" font-family="JetBrains Mono" font-size="12">Add "Label" : 42 lines</text></svg>`;
       const total = slices.reduce((a, b) => a + b.val, 0) || 1;
-      const palette = ["var(--caution)", "var(--note)", "var(--tip)", "var(--warning)", "var(--accent)"];
+      const piePal = ["var(--caution)", "var(--note)", "var(--tip)", "var(--warning)", "var(--accent)"];
       let angle = -Math.PI / 2;
       const cx = 110, cy = 105, r = 72;
       let paths = "", legend = "";
@@ -409,7 +417,7 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
         const x2 = cx + r * Math.cos(angle);
         const y2 = cy + r * Math.sin(angle);
         const large = sweep > Math.PI ? 1 : 0;
-        const col = palette[i % palette.length];
+        const col = piePal[i % piePal.length];
         paths += `<path d="M ${cx} ${cy} L ${x1.toFixed(1)} ${y1.toFixed(1)} A ${r} ${r} 0 ${large} 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z" fill="${col}" stroke="var(--bg)" stroke-width="2"/>`;
         const ly = 54 + i * 28;
         legend += `<rect x="215" y="${ly - 10}" width="12" height="12" rx="3" fill="${col}"/>
@@ -424,48 +432,415 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
     // 2. SEQUENCE DIAGRAM
     if (head.startsWith("sequencediagram")) {
       const actors = [];
-      const msgs = [];
-      const addActor = (a) => { if (a && !actors.includes(a)) actors.push(a); };
+      const labels = new Map();
+      const events = [];
+      const blocks = [];
+      const stack = [];
+      const addActor = (a, lbl) => {
+        if (!a) return;
+        if (!actors.includes(a)) actors.push(a);
+        if (lbl) labels.set(a, lbl);
+      };
       for (const l of lines.slice(1)) {
+        const low = l.toLowerCase();
+        const pm = l.match(/^(?:participant|actor)\s+([A-Za-z0-9_]+)(?:\s+as\s+(.+))?$/i);
+        if (pm) { addActor(pm[1], (pm[2] || pm[1]).trim()); continue; }
+        const nm = l.match(/^note\s+(left of|right of|over)\s+([^:]+):\s*(.+)$/i);
+        if (nm) {
+          const targets = nm[2].split(",").map((s) => s.trim());
+          targets.forEach((t) => addActor(t));
+          events.push({ kind: "note", pos: nm[1].toLowerCase(), targets, text: nm[3].trim() });
+          continue;
+        }
+        const bm = l.match(/^(alt|opt|loop|par)\s*(.*)$/i);
+        if (bm) {
+          const blk = { kind: bm[1].toLowerCase(), label: bm[2].trim(), start: events.length, end: events.length, divs: [] };
+          blocks.push(blk);
+          stack.push(blk);
+          continue;
+        }
+        if (low.startsWith("else")) {
+          if (stack.length) stack[stack.length - 1].divs.push({ row: events.length, label: l.slice(4).trim() });
+          continue;
+        }
+        if (low === "end") {
+          if (stack.length) {
+            const b = stack.pop();
+            b.end = Math.max(b.start, events.length - 1);
+          }
+          continue;
+        }
         const m = l.match(/^([A-Za-z0-9_]+)\s*(->>|-->>|->|-->)\s*([A-Za-z0-9_]+)\s*:\s*(.+)$/);
         if (m) {
           addActor(m[1]); addActor(m[3]);
-          msgs.push({ from: m[1], dashed: m[2].startsWith("--"), to: m[3], text: m[4] });
+          events.push({ kind: "msg", from: m[1], dashed: m[2].startsWith("--"), to: m[3], text: m[4].trim() });
         }
       }
       if (!actors.length) return `<svg viewBox="0 0 320 80"><text x="160" y="44" text-anchor="middle" fill="var(--fg-muted)" font-family="JetBrains Mono" font-size="12">Type A->>B: Hello</text></svg>`;
       const gap = Math.max(135, Math.floor(460 / Math.max(actors.length, 1)));
-      const W = Math.max(420, actors.length * gap + 40);
-      const H = 90 + msgs.length * 42;
-      const ax = (name) => 60 + actors.indexOf(name) * gap;
+      const W = Math.max(440, actors.length * gap + 48);
+      const rowY = (i) => 80 + i * 42;
+      const H = 98 + Math.max(1, events.length) * 42;
+      const ax = (name) => 68 + actors.indexOf(name) * gap;
       let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
         <defs><marker id="seqArr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 Z" fill="var(--accent)"/></marker></defs>`;
+      blocks.forEach((b) => {
+        const y0 = rowY(b.start) - 24, y1 = rowY(b.end) + 20;
+        const x0 = 20, x1 = W - 20;
+        svg += `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" rx="5" fill="var(--bg-elevated)" fill-opacity="0.45" stroke="var(--accent)" stroke-opacity="0.55" stroke-width="1.2"/>
+          <rect x="${x0}" y="${y0}" width="38" height="17" rx="3" fill="var(--accent)" fill-opacity="0.22"/>
+          <text x="${x0 + 19}" y="${y0 + 12}" text-anchor="middle" fill="var(--accent)" font-family="JetBrains Mono" font-size="9.5" font-weight="700">${esc(b.kind)}</text>
+          ${b.label ? `<text x="${x0 + 46}" y="${y0 + 12}" fill="var(--fg-muted)" font-family="JetBrains Mono" font-size="9.5">[${esc(b.label)}]</text>` : ""}`;
+        b.divs.forEach((dv) => {
+          const dy = rowY(dv.row) - 20;
+          svg += `<line x1="${x0}" y1="${dy}" x2="${x1}" y2="${dy}" stroke="var(--accent)" stroke-opacity="0.55" stroke-dasharray="4 3" stroke-width="1.1"/>
+            ${dv.label ? `<text x="${x0 + 10}" y="${dy + 12}" fill="var(--fg-muted)" font-family="JetBrains Mono" font-size="9.5">[${esc(dv.label)}]</text>` : ""}`;
+        });
+      });
       actors.forEach((a) => {
         const x = ax(a);
-        svg += `<line x1="${x}" y1="44" x2="${x}" y2="${H - 18}" stroke="var(--border)" stroke-dasharray="4 4" stroke-width="1.5"/>
-          <rect x="${x - 42}" y="12" width="84" height="30" rx="7" fill="var(--bg-selected)" stroke="var(--accent)" stroke-width="1.5"/>
-          <text x="${x}" y="31" text-anchor="middle" fill="var(--fg-heading)" font-family="JetBrains Mono" font-size="11.5" font-weight="600">${esc(a)}</text>`;
+        const lbl = labels.get(a) || a;
+        svg += `<line x1="${x}" y1="44" x2="${x}" y2="${H - 16}" stroke="var(--border)" stroke-dasharray="4 4" stroke-width="1.5"/>
+          <rect x="${x - 44}" y="12" width="88" height="30" rx="7" fill="var(--bg-selected)" stroke="var(--accent)" stroke-width="1.5"/>
+          <text x="${x}" y="31" text-anchor="middle" fill="var(--fg-heading)" font-family="JetBrains Mono" font-size="11.5" font-weight="600">${esc(lbl)}</text>`;
       });
-      msgs.forEach((m, i) => {
-        const y = 74 + i * 42;
-        const x1 = ax(m.from), x2 = ax(m.to);
+      events.forEach((ev, i) => {
+        const y = rowY(i);
+        if (ev.kind === "note") {
+          const xs = ev.targets.map(ax);
+          const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+          const nw = Math.max(130, Math.abs(Math.max(...xs) - Math.min(...xs)) + 44);
+          svg += `<rect x="${cx - nw / 2}" y="${y - 13}" width="${nw}" height="24" rx="4" fill="var(--warning)" fill-opacity="0.16" stroke="var(--warning)" stroke-opacity="0.7" stroke-width="1.2"/>
+            <text x="${cx}" y="${y + 3}" text-anchor="middle" fill="var(--fg-heading)" font-family="JetBrains Mono" font-size="10">${esc(ev.text)}</text>`;
+          return;
+        }
+        const x1 = ax(ev.from), x2 = ax(ev.to);
+        if (ev.from === ev.to) {
+          svg += `<path d="M ${x1} ${y} L ${x1 + 32} ${y} L ${x1 + 32} ${y + 16} L ${x1 + 7} ${y + 16}" fill="none" stroke="var(--accent)" stroke-width="1.7" marker-end="url(#seqArr)"/>
+            <text x="${x1 + 38}" y="${y + 4}" fill="var(--fg)" font-family="JetBrains Mono" font-size="10">${esc(ev.text)}</text>`;
+          return;
+        }
         const mx = (x1 + x2) / 2;
-        svg += `<line x1="${x1}" y1="${y}" x2="${x2 + (x2 > x1 ? -8 : 8)}" y2="${y}" stroke="var(--accent)" stroke-width="1.8" ${m.dashed ? 'stroke-dasharray="5 3"' : ""} marker-end="url(#seqArr)"/>
-          <text x="${mx}" y="${y - 7}" text-anchor="middle" fill="var(--fg)" font-family="JetBrains Mono" font-size="10.5">${esc(m.text)}</text>`;
+        svg += `<line x1="${x1}" y1="${y}" x2="${x2 + (x2 > x1 ? -8 : 8)}" y2="${y}" stroke="var(--accent)" stroke-width="1.8" ${ev.dashed ? 'stroke-dasharray="5 3"' : ""} marker-end="url(#seqArr)"/>
+          <text x="${mx}" y="${y - 7}" text-anchor="middle" fill="var(--fg)" font-family="JetBrains Mono" font-size="10.5">${esc(ev.text)}</text>`;
       });
       return svg + "</svg>";
     }
 
-    // 3. FLOWCHART / GRAPH (default)
+    // 3. STATE DIAGRAM
+    if (head.startsWith("statediagram")) {
+      const states = [];
+      const edges = [];
+      const addState = (id) => { if (!states.includes(id)) states.push(id); };
+      for (const l of lines.slice(1)) {
+        if (l.toLowerCase().startsWith("direction ")) continue;
+        const m = l.match(/^(.+?)\s*-->\s*([^:]+)(?::\s*(.+))?$/);
+        if (!m) continue;
+        const from = m[1].trim() === "[*]" ? "__start" : m[1].trim();
+        const to = m[2].trim() === "[*]" ? "__end" : m[2].trim();
+        addState(from); addState(to);
+        edges.push({ from, to, label: (m[3] || "").trim() });
+      }
+      const pos = new Map();
+      let x = 26;
+      states.forEach((st) => {
+        const isDot = st === "__start" || st === "__end";
+        const w = isDot ? 22 : Math.max(76, st.length * 8 + 26);
+        pos.set(st, { x, y: isDot ? 48 : 38, w, h: isDot ? 22 : 40, isDot });
+        x += w + 46;
+      });
+      const W = Math.max(360, x);
+      const H = 122;
+      let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+        <defs><marker id="stArr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 Z" fill="var(--fg-muted)"/></marker></defs>`;
+      edges.forEach((e) => {
+        const a = pos.get(e.from), b = pos.get(e.to);
+        if (!a || !b) return;
+        const x1 = a.x + a.w, y1 = a.y + a.h / 2, x2 = b.x - 4, y2 = b.y + b.h / 2;
+        if (x2 >= x1) {
+          svg += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--fg-muted)" stroke-width="1.6" marker-end="url(#stArr)"/>`;
+          if (e.label) svg += `<text x="${(x1 + x2) / 2}" y="${y1 - 8}" text-anchor="middle" fill="var(--tip)" font-family="JetBrains Mono" font-size="9.5">${esc(e.label)}</text>`;
+        } else {
+          const mx = (a.x + b.x + b.w) / 2;
+          svg += `<path d="M ${a.x + a.w / 2} ${a.y + a.h} Q ${mx} ${H - 8}, ${b.x + b.w / 2} ${b.y + b.h + 4}" fill="none" stroke="var(--fg-muted)" stroke-width="1.5" marker-end="url(#stArr)"/>`;
+          if (e.label) svg += `<text x="${mx}" y="${H - 12}" text-anchor="middle" fill="var(--tip)" font-family="JetBrains Mono" font-size="9.5">${esc(e.label)}</text>`;
+        }
+      });
+      states.forEach((st) => {
+        const p = pos.get(st);
+        if (p.isDot) {
+          svg += `<circle cx="${p.x + 11}" cy="${p.y + 11}" r="9" fill="var(--accent)" stroke="var(--fg-heading)" stroke-width="1.5"/>`;
+        } else {
+          svg += `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="12" fill="var(--bg-elevated)" stroke="var(--accent)" stroke-width="1.6"/>
+            <text x="${p.x + p.w / 2}" y="${p.y + 24}" text-anchor="middle" fill="var(--fg-heading)" font-family="JetBrains Mono" font-size="11" font-weight="600">${esc(st)}</text>`;
+        }
+      });
+      return svg + "</svg>";
+    }
+
+    // 4. ER DIAGRAM & 5. CLASS DIAGRAM (card graphs)
+    if (head.startsWith("erdiagram") || head.startsWith("classdiagram")) {
+      const isER = head.startsWith("erdiagram");
+      const cards = new Map();
+      const edges = [];
+      const ensureCard = (id) => {
+        if (!cards.has(id)) cards.set(id, { id, stereo: "", rows: [] });
+        return cards.get(id);
+      };
+      let cur = null;
+      for (const l of lines.slice(1)) {
+        if (cur) {
+          if (l === "}") { cur = null; continue; }
+          if (l.startsWith("<<") && l.endsWith(">>")) { cur.stereo = l; continue; }
+          cur.rows.push(l);
+          continue;
+        }
+        if (l.toLowerCase().startsWith("direction ")) continue;
+        if (isER) {
+          if (l.endsWith("{") && !l.includes("--") && !l.includes("..")) {
+            cur = ensureCard(l.slice(0, -1).trim());
+            continue;
+          }
+          const rm = l.match(/^([A-Za-z0-9_]+)\s+([|o{}]{2})(--|\.\.)([|o{}]{2})\s+([A-Za-z0-9_]+)(?:\s*:\s*(.+))?$/);
+          if (rm) {
+            ensureCard(rm[1]); ensureCard(rm[5]);
+            edges.push({ from: rm[1], to: rm[5], dashed: rm[3] === "..", label: (rm[6] || "").trim(), lcard: rm[2], rcard: rm[4] });
+          }
+        } else {
+          const cm = l.match(/^class\s+([A-Za-z0-9_]+)\s*(\{)?$/i);
+          if (cm) {
+            const c = ensureCard(cm[1]);
+            if (cm[2]) cur = c;
+            continue;
+          }
+          const rm = l.match(/^([A-Za-z0-9_]+)\s+(<\|--|--\|>|<\|\.\.|\.\.\|>|\*--|--\*|o--|--o|-->|<--|\.\.>|<\.\.)\s+([A-Za-z0-9_]+)(?:\s*:\s*(.+))?$/);
+          if (rm) {
+            ensureCard(rm[1]); ensureCard(rm[3]);
+            edges.push({ from: rm[1], to: rm[3], dashed: rm[2].includes(".."), label: (rm[4] || "").trim(), op: rm[2] });
+          }
+        }
+      }
+      const list = [...cards.values()];
+      const cardW = 166, gapX = 56, pad = 20;
+      const pos = new Map();
+      let maxH = 90;
+      list.forEach((c, i) => {
+        const hdrH = c.stereo ? 38 : 26;
+        const h = hdrH + (c.rows.length ? c.rows.length * 17 + 12 : 8);
+        maxH = Math.max(maxH, h);
+        pos.set(c.id, { x: pad + i * (cardW + gapX), y: 24, w: cardW, h, hdrH });
+      });
+      const W = Math.max(380, pad * 2 + list.length * cardW + Math.max(0, list.length - 1) * gapX);
+      const H = maxH + 48;
+      let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">`;
+      edges.forEach((e) => {
+        const a = pos.get(e.from), b = pos.get(e.to);
+        if (!a || !b) return;
+        const x1 = a.x + a.w, y1 = a.y + a.h / 2, x2 = b.x, y2 = b.y + b.h / 2;
+        svg += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--fg-muted)" stroke-width="1.6" ${e.dashed ? 'stroke-dasharray="5 3"' : ""}/>`;
+        if (e.lcard) svg += `<text x="${x1 + 6}" y="${y1 - 5}" fill="var(--accent)" font-family="JetBrains Mono" font-size="9">${esc(e.lcard)}</text>`;
+        if (e.rcard) svg += `<text x="${x2 - 6}" y="${y2 - 5}" text-anchor="end" fill="var(--accent)" font-family="JetBrains Mono" font-size="9">${esc(e.rcard)}</text>`;
+        if (e.label) svg += `<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - 7}" text-anchor="middle" fill="var(--tip)" font-family="JetBrains Mono" font-size="9.5">${esc(e.label)}</text>`;
+      });
+      list.forEach((c) => {
+        const p = pos.get(c.id);
+        svg += `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="6" fill="var(--bg-elevated)" stroke="var(--accent)" stroke-width="1.5"/>
+          <rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.hdrH}" rx="6" fill="var(--accent)" fill-opacity="0.16"/>
+          ${c.stereo ? `<text x="${p.x + p.w / 2}" y="${p.y + 13}" text-anchor="middle" fill="var(--fg-muted)" font-family="JetBrains Mono" font-size="9">${esc(c.stereo)}</text>` : ""}
+          <text x="${p.x + p.w / 2}" y="${p.y + (c.stereo ? 29 : 17)}" text-anchor="middle" fill="var(--fg-heading)" font-family="JetBrains Mono" font-size="11" font-weight="700">${esc(c.id)}</text>`;
+        if (c.rows.length) {
+          svg += `<line x1="${p.x}" y1="${p.y + p.hdrH}" x2="${p.x + p.w}" y2="${p.y + p.hdrH}" stroke="var(--border)" stroke-width="1"/>`;
+          c.rows.forEach((r, ri) => {
+            svg += `<text x="${p.x + 9}" y="${p.y + p.hdrH + 15 + ri * 17}" fill="var(--fg)" font-family="JetBrains Mono" font-size="9.5">${esc(r.slice(0, 24))}</text>`;
+          });
+        }
+      });
+      return svg + "</svg>";
+    }
+
+    // 6. GANTT CHART
+    if (head.startsWith("gantt")) {
+      let title = "", curSec = "", curDay = 0;
+      const endByID = new Map();
+      const tasks = [];
+      for (const l of lines.slice(1)) {
+        const low = l.toLowerCase();
+        if (low.startsWith("title ")) { title = l.slice(6).trim(); continue; }
+        if (low.startsWith("section ")) { curSec = l.slice(8).trim(); continue; }
+        if (low.startsWith("dateformat ") || low.startsWith("axisformat ")) continue;
+        const idx = l.indexOf(":");
+        if (idx <= 0) continue;
+        const label = l.slice(0, idx).trim();
+        const toks = l.slice(idx + 1).split(",").map((s) => s.trim()).filter(Boolean);
+        let status = "", id = `t${tasks.length}`, start = curDay, dur = 3;
+        const rem = [];
+        toks.forEach((t) => {
+          const tl = t.toLowerCase();
+          if (["done", "active", "crit", "milestone"].includes(tl)) status = tl;
+          else rem.push(t);
+        });
+        rem.forEach((t) => {
+          if (t.toLowerCase().startsWith("after ")) {
+            const dep = t.slice(6).trim().split(/\s+/)[0];
+            if (endByID.has(dep)) start = endByID.get(dep);
+          } else if (/^\d+d$/i.test(t)) {
+            dur = parseInt(t, 10);
+          } else if (/^\d{4}-\d{2}-\d{2}$/.test(t)) {
+            start = tasks.length ? start : 0;
+          } else {
+            id = t;
+          }
+        });
+        const end = status === "milestone" ? start : start + Math.max(1, dur);
+        endByID.set(id, end);
+        curDay = Math.max(curDay, end);
+        tasks.push({ label, sec: curSec, status, start, end });
+      }
+      const total = Math.max(1, ...tasks.map((t) => t.end));
+      const labelW = 148, chartW = 340, W = labelW + chartW + 36;
+      const H = 56 + tasks.length * 30;
+      let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+        ${title ? `<text x="${W / 2}" y="20" text-anchor="middle" fill="var(--fg-heading)" font-family="Inter" font-weight="700" font-size="12.5">${esc(title)}</text>` : ""}`;
+      for (let i = 0; i <= 4; i++) {
+        const x = labelW + (chartW * i) / 4;
+        svg += `<line x1="${x}" y1="32" x2="${x}" y2="${H - 12}" stroke="var(--border)" stroke-dasharray="3 3" stroke-width="1"/>
+          <text x="${x}" y="28" text-anchor="middle" fill="var(--fg-muted)" font-family="JetBrains Mono" font-size="9">Day ${Math.round((total * i) / 4)}</text>`;
+      }
+      tasks.forEach((t, i) => {
+        const y = 42 + i * 30;
+        const bx = labelW + (t.start / total) * chartW;
+        const bw = Math.max(12, ((t.end - t.start) / total) * chartW);
+        const col = t.status === "crit" ? "var(--caution)" : t.status === "active" ? "var(--accent)" : t.status === "done" ? "var(--fg-muted)" : "var(--tip)";
+        svg += `<text x="${labelW - 10}" y="${y + 13}" text-anchor="end" fill="var(--fg)" font-family="JetBrains Mono" font-size="10">${esc(t.label.slice(0, 18))}</text>`;
+        if (t.status === "milestone") {
+          svg += `<polygon points="${bx},${y + 1} ${bx + 9},${y + 10} ${bx},${y + 19} ${bx - 9},${y + 10}" fill="var(--warning)" stroke="var(--fg-heading)" stroke-width="1.2"/>`;
+        } else {
+          svg += `<rect x="${bx}" y="${y + 2}" width="${bw}" height="16" rx="4" fill="${col}" fill-opacity="${t.status === "done" ? "0.5" : "0.9"}"/>`;
+        }
+      });
+      return svg + "</svg>";
+    }
+
+    // 7. TIMELINE
+    if (head.startsWith("timeline")) {
+      let title = "";
+      const cols = [];
+      let secIdx = 0;
+      for (const l of lines.slice(1)) {
+        const low = l.toLowerCase();
+        if (low.startsWith("title ")) { title = l.slice(6).trim(); continue; }
+        if (low.startsWith("section ")) { secIdx++; continue; }
+        if (l.startsWith(":") && cols.length) {
+          cols[cols.length - 1].events.push(l.slice(1).trim());
+          continue;
+        }
+        const parts = l.split(":").map((s) => s.trim()).filter(Boolean);
+        if (parts.length) cols.push({ period: parts[0], events: parts.slice(1), secIdx });
+      }
+      const colW = 128, gap = 16, pad = 20;
+      const maxEv = Math.max(1, ...cols.map((c) => c.events.length));
+      const W = Math.max(380, pad * 2 + cols.length * (colW + gap) - gap);
+      const H = 104 + maxEv * 36;
+      const axisY = 74;
+      let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+        ${title ? `<text x="${W / 2}" y="20" text-anchor="middle" fill="var(--fg-heading)" font-family="Inter" font-weight="700" font-size="12.5">${esc(title)}</text>` : ""}
+        <line x1="16" y1="${axisY}" x2="${W - 16}" y2="${axisY}" stroke="var(--border)" stroke-width="2"/>`;
+      cols.forEach((c, i) => {
+        const x = pad + i * (colW + gap), cx = x + colW / 2;
+        const col = palette[c.secIdx % palette.length];
+        svg += `<rect x="${x}" y="32" width="${colW}" height="26" rx="5" fill="${col}" fill-opacity="0.16" stroke="${col}" stroke-width="1.3"/>
+          <text x="${cx}" y="49" text-anchor="middle" fill="var(--fg-heading)" font-family="JetBrains Mono" font-size="10.5" font-weight="700">${esc(c.period)}</text>
+          <line x1="${cx}" y1="58" x2="${cx}" y2="${axisY}" stroke="${col}" stroke-width="1.3"/>
+          <circle cx="${cx}" cy="${axisY}" r="5" fill="${col}" stroke="var(--bg)" stroke-width="1.5"/>`;
+        c.events.forEach((ev, ei) => {
+          const ey = axisY + 18 + ei * 34;
+          svg += `<rect x="${x}" y="${ey}" width="${colW}" height="26" rx="5" fill="var(--bg-elevated)" stroke="${col}" stroke-opacity="0.55" stroke-width="1.1"/>
+            <text x="${cx}" y="${ey + 16}" text-anchor="middle" fill="var(--fg)" font-family="JetBrains Mono" font-size="9.5">${esc(ev.slice(0, 18))}</text>`;
+        });
+      });
+      return svg + "</svg>";
+    }
+
+    // 8. GIT GRAPH
+    if (head.startsWith("gitgraph")) {
+      const branches = ["main"];
+      const headByB = { main: -1 };
+      let cur = "main";
+      const commits = [];
+      for (const l of lines.slice(1)) {
+        const low = l.toLowerCase();
+        const attr = (k) => {
+          const m = l.match(new RegExp(`${k}\\s*:\\s*(?:"([^"]+)"|'([^']+)'|([^\\s,]+))`, "i"));
+          return m ? (m[1] || m[2] || m[3] || "") : "";
+        };
+        if (low === "commit" || low.startsWith("commit ")) {
+          const id = attr("id") || `c${commits.length + 1}`;
+          const parents = headByB[cur] >= 0 ? [headByB[cur]] : [];
+          headByB[cur] = commits.length;
+          commits.push({ id, tag: attr("tag"), type: (attr("type") || "NORMAL").toUpperCase(), branch: cur, parents });
+        } else if (low.startsWith("branch ")) {
+          const name = l.slice(7).trim().split(/\s+/)[0].replace(/['"]/g, "");
+          if (!branches.includes(name)) { branches.push(name); headByB[name] = headByB[cur]; }
+          cur = name;
+        } else if (low.startsWith("checkout ") || low.startsWith("switch ")) {
+          cur = l.split(/\s+/)[1].replace(/['"]/g, "");
+        } else if (low.startsWith("merge ")) {
+          const src = l.slice(6).trim().split(/\s+/)[0].replace(/['"]/g, "");
+          const parents = [];
+          if (headByB[cur] >= 0) parents.push(headByB[cur]);
+          if (headByB[src] >= 0) parents.push(headByB[src]);
+          headByB[cur] = commits.length;
+          commits.push({ id: attr("id") || `merge ${src}`, tag: attr("tag"), type: "NORMAL", branch: cur, parents });
+        }
+      }
+      const laneGap = 44, stepX = 62, startX = 118, topY = 44;
+      const W = Math.max(380, startX + Math.max(1, commits.length) * stepX + 20);
+      const H = topY + Math.max(1, branches.length) * laneGap + 18;
+      let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">`;
+      branches.forEach((b, bi) => {
+        const y = topY + bi * laneGap, col = palette[bi % palette.length];
+        svg += `<line x1="98" y1="${y}" x2="${W - 18}" y2="${y}" stroke="var(--border)" stroke-dasharray="3 3" stroke-width="1"/>
+          <rect x="14" y="${y - 11}" width="80" height="22" rx="11" fill="${col}" fill-opacity="0.18" stroke="${col}" stroke-width="1.3"/>
+          <text x="54" y="${y + 3}" text-anchor="middle" fill="${col}" font-family="JetBrains Mono" font-size="9.5" font-weight="700">${esc(b.slice(0, 11))}</text>`;
+      });
+      const pt = (i) => ({ x: startX + i * stepX, y: topY + branches.indexOf(commits[i].branch) * laneGap });
+      commits.forEach((c, i) => {
+        const to = pt(i);
+        c.parents.forEach((pi, k) => {
+          const fr = pt(pi);
+          const col = palette[branches.indexOf(k > 0 ? commits[pi].branch : c.branch) % palette.length];
+          if (fr.y === to.y) svg += `<line x1="${fr.x}" y1="${fr.y}" x2="${to.x}" y2="${to.y}" stroke="${col}" stroke-width="2.4"/>`;
+          else svg += `<path d="M ${fr.x} ${fr.y} C ${(fr.x + to.x) / 2} ${fr.y}, ${(fr.x + to.x) / 2} ${to.y}, ${to.x} ${to.y}" fill="none" stroke="${col}" stroke-width="2.2"/>`;
+        });
+      });
+      commits.forEach((c, i) => {
+        const p = pt(i), col = palette[branches.indexOf(c.branch) % palette.length];
+        if (c.type === "HIGHLIGHT") {
+          svg += `<circle cx="${p.x}" cy="${p.y}" r="9" fill="var(--bg)" stroke="${col}" stroke-width="2"/><circle cx="${p.x}" cy="${p.y}" r="4.5" fill="${col}"/>`;
+        } else {
+          svg += `<circle cx="${p.x}" cy="${p.y}" r="6.5" fill="${col}" stroke="var(--bg)" stroke-width="1.8"/>`;
+        }
+        svg += `<text x="${p.x}" y="${p.y + 19}" text-anchor="middle" fill="var(--fg-muted)" font-family="JetBrains Mono" font-size="8.5">${esc(c.id.slice(0, 9))}</text>`;
+        if (c.tag) {
+          svg += `<rect x="${p.x - 20}" y="${p.y - 26}" width="40" height="15" rx="4" fill="var(--warning)" fill-opacity="0.2" stroke="var(--warning)" stroke-width="1"/>
+            <text x="${p.x}" y="${p.y - 15}" text-anchor="middle" fill="var(--warning)" font-family="JetBrains Mono" font-size="8.5" font-weight="700">${esc(c.tag)}</text>`;
+        }
+      });
+      return svg + "</svg>";
+    }
+
+    // 9. FLOWCHART / GRAPH (default)
     const nodes = new Map();
     const edges = [];
     const parseNodeToken = (tok) => {
       tok = tok.trim();
-      let m = tok.match(/^([A-Za-z0-9_]+)\s*\[([^\]]+)\]$/);
+      let m = tok.match(/^([A-Za-z0-9_]+)\s*\[\(([^)]+)\)\]$/);
+      if (m) return { id: m[1], label: m[2], shape: "cylinder" };
+      m = tok.match(/^([A-Za-z0-9_]+)\s*\[([^\]]+)\]$/);
       if (m) return { id: m[1], label: m[2], shape: "rect" };
       m = tok.match(/^([A-Za-z0-9_]+)\s*\{([^}]+)\}$/);
       if (m) return { id: m[1], label: m[2], shape: "diamond" };
-      m = tok.match(/^([A-Za-z0-9_]+)\s*\(([^)]+)\)$/);
+      m = tok.match(/^([A-Za-z0-9_]+)\s*\(\[?([^)\]]+)\]?\)$/);
       if (m) return { id: m[1], label: m[2], shape: "round" };
       m = tok.match(/^([A-Za-z0-9_]+)$/);
       if (m) return { id: m[1], label: m[1], shape: "rect" };
@@ -549,6 +924,10 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
       if (n.shape === "diamond") {
         const mx = p.x + p.w / 2, my = p.y + p.h / 2;
         svg += `<polygon points="${mx},${p.y - 4} ${p.x + p.w},${my} ${mx},${p.y + p.h + 4} ${p.x},${my}" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>`;
+      } else if (n.shape === "cylinder") {
+        const cx = p.x + p.w / 2, rx = p.w / 2, ry = 7;
+        svg += `<path d="M ${p.x} ${p.y + ry} L ${p.x} ${p.y + p.h - ry} A ${rx} ${ry} 0 0 0 ${p.x + p.w} ${p.y + p.h - ry} L ${p.x + p.w} ${p.y + ry} Z" fill="${fill}" stroke="${stroke}" stroke-width="1.7"/>
+          <ellipse cx="${cx}" cy="${p.y + ry}" rx="${rx}" ry="${ry}" fill="${fill}" stroke="${stroke}" stroke-width="1.7"/>`;
       } else {
         const rx = n.shape === "round" ? 22 : 9;
         svg += `<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="${rx}" fill="${fill}" stroke="${stroke}" stroke-width="1.7"/>`;
@@ -1261,18 +1640,30 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
       if (name === "mermaid-lab") {
         const presets = {
           ram: `pie\n  title Where an Electron MD viewer puts your RAM\n  "Chromium" : 68\n  "V8 Heap" : 21\n  "Regret" : 10\n  "Your 2KB README" : 1`,
-          seq: `sequenceDiagram\n  Agent->>Kerf: kerf plan.md --review\n  Kerf->>Human: GPU Frame 1 (~150ms)\n  Human->>Kerf: "needs tests" + Request Changes\n  Kerf-->>Agent: exit 10 + JSON`,
-          flow: `flowchart LR\n  MD[Markdown] --> IR[Source IR]\n  IR --> GPU[Gio GPU]\n  GPU --> Fast(Frame 1 ~150ms)\n  IR --> Rev{--review?}\n  Rev -->|JSON| Bot[Agent]`,
+          flow: `flowchart LR\n  MD[Markdown] --> IR[Source IR]\n  IR --> DB[(config.toml)]\n  IR --> GPU[Gio GPU]\n  GPU --> Fast(Frame 1 ~150ms)`,
+          seq: `sequenceDiagram\n  Note over Agent,Kerf: Opens before EOF\n  Agent->>Kerf: kerf plan.md --review\n  Kerf->>Kerf: GPU Frame 1\n  alt approved\n    Human-->>Kerf: Approve (exit 0)\n  else changes\n    Human-->>Kerf: Inline notes (exit 10)\n  end`,
+          state: `stateDiagram-v2\n  [*] --> Idle\n  Idle --> Styled : open\n  Styled --> Editing : press 3\n  Editing --> Styled : Cmd+S\n  Styled --> [*]`,
+          er: `erDiagram\n  WORKSPACE ||--o{ DOCUMENT : opens\n  DOCUMENT ||--|{ BLOCK : parses\n  WORKSPACE {\n    string root PK\n    int active_tab\n  }\n  DOCUMENT {\n    string path PK\n    bool dirty\n  }\n  BLOCK {\n    int id PK\n    string kind\n  }`,
+          cls: `classDiagram\n  class LayoutEngine {\n    <<interface>>\n    +ComputeLayout(d)\n  }\n  class GraphLayout {\n    -gapX float32\n    +ComputeLayout(d)\n  }\n  class CardLayout {\n    -cardWidth float32\n    +ComputeLayout(d)\n  }\n  LayoutEngine <|.. GraphLayout : flow\n  LayoutEngine <|.. CardLayout : er/class`,
+          gantt: `gantt\n  title Release Schedule\n  Parser & IR :done, p1, 2026-01-01, 4d\n  GPU Renderer :active, r1, after p1, 5d\n  9 Mermaid Types :crit, m1, after r1, 4d\n  Ship v1.0 :milestone, after m1, 0d`,
+          timeline: `timeline\n  title Kerf Milestones\n  section Core\n  Week 1 : Goldmark IR : Gio GPU\n  Week 2 : 6 Themes : Live watch\n  section Ecosystem\n  Week 3 : Review mode : Agent skill\n  Week 4 : Live edit : 9 Mermaid types`,
+          git: `gitGraph\n  commit id: "init"\n  branch mermaid\n  commit id: "er-class"\n  commit id: "gantt" tag: "v0.2"\n  checkout main\n  commit id: "perf"\n  merge mermaid id: "merge"\n  commit id: "ship" type: HIGHLIGHT tag: "v1.0"`,
         };
         const box = document.createElement("div");
         box.className = "widget-box";
         box.innerHTML = `
-          <div class="widget-head"><span>Interactive Mermaid Sandbox</span><span>renders in active theme</span></div>
+          <div class="widget-head"><span>Interactive Mermaid Sandbox (All 9 Types)</span><span>renders in active theme</span></div>
           <div class="widget-body">
             <div class="mermaid-presets">
-              <button class="chip-btn" type="button" data-mp="ram">Pie: Electron's RAM</button>
-              <button class="chip-btn" type="button" data-mp="seq">Sequence: Agent Review</button>
-              <button class="chip-btn" type="button" data-mp="flow">Flow: How kerf paints</button>
+              <button class="chip-btn" type="button" data-mp="ram">Pie</button>
+              <button class="chip-btn" type="button" data-mp="flow">Flowchart</button>
+              <button class="chip-btn" type="button" data-mp="seq">Sequence</button>
+              <button class="chip-btn" type="button" data-mp="state">State</button>
+              <button class="chip-btn" type="button" data-mp="er">ER Diagram</button>
+              <button class="chip-btn" type="button" data-mp="cls">Class</button>
+              <button class="chip-btn" type="button" data-mp="gantt">Gantt</button>
+              <button class="chip-btn" type="button" data-mp="timeline">Timeline</button>
+              <button class="chip-btn" type="button" data-mp="git">Git Graph</button>
             </div>
             <div class="mermaid-svg-host" data-mhost>${renderMermaidSVG(presets.ram)}</div>
           </div>
