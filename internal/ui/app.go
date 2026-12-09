@@ -323,26 +323,25 @@ func (a *App) startBackgroundServices() {
 			a.ipcServer = srv
 		}
 	}
+}
 
-	// 4. OS-level file/URL open events (macOS Finder double-click, etc.)
-	go func() {
-		for ev := range app.Events {
-			if ue, ok := ev.(app.URLEvent); ok && ue.URL != nil {
-				u := ue.URL
-				a.post(func() {
-					if u.Scheme == "file" || u.Scheme == "" {
-						p := u.Path
-						if unesc, err := url.PathUnescape(p); err == nil {
-							p = unesc
-						}
-						if p != "" {
-							a.openFileTab(p)
-						}
-					}
-				})
+// OpenURL handles OS-level file/URL open events yielded by app.Events on the main goroutine.
+func (a *App) OpenURL(u *url.URL) {
+	if u == nil {
+		return
+	}
+	uCopy := *u
+	a.post(func() {
+		if uCopy.Scheme == "file" || uCopy.Scheme == "" {
+			p := uCopy.Path
+			if unesc, err := url.PathUnescape(p); err == nil {
+				p = unesc
+			}
+			if p != "" {
+				a.openFileTab(p)
 			}
 		}
-	}()
+	})
 }
 
 func (a *App) shutdownBackgroundServices() {

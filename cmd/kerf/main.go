@@ -181,6 +181,7 @@ func main() {
 }
 
 func runWindow(cfg config.Config, ws *doc.Workspace, launchOpts ui.LaunchOptions, opts cli.Options) {
+	a := ui.NewApp(cfg, ws, launchOpts)
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
@@ -188,7 +189,6 @@ func runWindow(cfg config.Config, ws *doc.Workspace, launchOpts ui.LaunchOptions
 				os.Exit(2)
 			}
 		}()
-		a := ui.NewApp(cfg, ws, launchOpts)
 		if err := a.Run(); err != nil {
 			fmt.Fprintf(os.Stderr, "kerf: %v\n", err)
 			os.Exit(1)
@@ -204,7 +204,12 @@ func runWindow(cfg config.Config, ws *doc.Workspace, launchOpts ui.LaunchOptions
 		os.Exit(0)
 	}()
 
-	app.Main()
+	// app.Events replaces app.Main() and must run on the main goroutine.
+	for ev := range app.Events {
+		if ue, ok := ev.(app.URLEvent); ok && ue.URL != nil {
+			a.OpenURL(ue.URL)
+		}
+	}
 }
 
 func stdinHasPipe() bool {
