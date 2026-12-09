@@ -40,12 +40,17 @@
   </script>
 </head>
 <body class="workbench-body">
+  <a class="skip-link" href="#main-doc">Skip to document</a>
   <div class="desk-stage">
     <!-- Workshop cutting-mat ruler bar -->
     <div class="desk-topbar">
       <div class="desk-topbar-left">
+        <span class="mobile-brand">
+          <img src="assets/icon.png" alt="" width="18" height="18">
+          <span>kerf</span>
+        </span>
         <span class="mat-stamp">CUTTING MAT · KERF WIDTH 0.038s</span>
-        <span class="hide-sm">press <kbd data-mod-k>Ctrl+K</kbd> · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> · <kbd>t</kbd> · <kbd>z</kbd> · or close the window</span>
+        <span class="hide-sm">press <kbd data-mod-k>Ctrl+K</kbd> · <kbd>?</kbd> · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> · <kbd>t</kbd> · <kbd>z</kbd> · or close the window</span>
       </div>
       <div class="desk-topbar-right">
         <div class="os-switch hide-sm" role="group" aria-label="Preview OS window style" title="Switch window chrome between Windows, macOS, and Linux">
@@ -53,7 +58,7 @@
           <button type="button" data-os-choice="macos" aria-pressed="false">Mac</button>
           <button type="button" data-os-choice="linux" aria-pressed="false">Linux</button>
         </div>
-        <a class="desk-link-btn hide-sm" href="agents.html">agents.html</a>
+        <a class="desk-link-btn" href="agents.html">Agents</a>
         <a class="desk-link-btn" href="https://github.com/justintout/kerf" target="_blank" rel="noopener">GitHub</a>
         <a class="desk-dl-pill" data-os-download href="https://github.com/justintout/kerf/releases/latest">
           <span data-os-label>Download kerf</span>
@@ -66,7 +71,7 @@
       <div class="desktop-note">You closed kerf! Pick a Markdown viewer to reopen your files:</div>
       <div class="icon-row">
         <button class="desk-app-icon" type="button" data-reopen-kerf>
-          <img src="assets/icon.png" alt="kerf app icon">
+          <img src="assets/icon.png" alt="">
           <span data-kerf-bin>kerf</span>
           <small>~38ms · 0 WebViews</small>
         </button>
@@ -79,56 +84,64 @@
     </div>
 
     <!-- THE INTERACTIVE KERF WINDOW -->
-    <main class="app-shell" data-app-shell data-chrome="full">
+    <main class="app-shell hide-files hide-outline" data-app-shell data-chrome="full">
       <button class="zen-exit-chip" type="button" data-exit-zen>Zen mode · press <kbd>z</kbd> or click</button>
 
       <!-- Tight Top Bar (adapts natively to Windows 11, macOS, or Linux GNOME!) -->
       <header class="top-bar">
         <div class="traffic-lights" aria-label="macOS window controls">
-          <button class="tl close" type="button" data-tl-close title="Close window (reveals the carpenter's desk!)"></button>
-          <button class="tl min" type="button" data-tl-min title="Minimize to desk"></button>
-          <button class="tl max" type="button" data-tl-max title="Cycle chrome density (z)"></button>
+          <button class="tl close" type="button" data-tl-close aria-label="Close window" title="Close window (reveals the carpenter's desk!)"></button>
+          <button class="tl min" type="button" data-tl-min aria-label="Minimize window" title="Minimize to desk"></button>
+          <button class="tl max" type="button" data-tl-max aria-label="Cycle chrome density" title="Cycle chrome density (z)"></button>
         </div>
 
         <img class="win-brand-icon" src="assets/icon.png" alt="" width="18" height="18">
-        <button class="chrome-btn" type="button" data-toggle-files title="Toggle File Drawer (f)">☰ Files</button>
-        <div class="tab-strip" data-tab-strip role="tablist" aria-label="Open Markdown files"></div>
+        <button class="chrome-btn hide-sm" type="button" data-toggle-files aria-expanded="false" aria-controls="file-drawer" title="Toggle File Drawer (f)">☰ Files</button>
+        <div class="tab-strip-wrap">
+          <div class="tab-strip" data-tab-strip role="tablist" aria-label="Open Markdown files"></div>
+        </div>
+
+        <div class="mobile-top-actions">
+          <button class="chrome-btn" type="button" data-toggle-search aria-label="Search in document" aria-expanded="false" title="Search in document (/)">/</button>
+          <button class="chrome-btn" type="button" data-toggle-theme aria-haspopup="menu" aria-expanded="false" title="Theme picker (t)">Theme</button>
+        </div>
 
         <div class="top-right">
           <div class="mode-seg" role="group" aria-label="View mode">
-            <button type="button" data-mode-btn="styled" class="active" title="Styled view (1)">1 Styled</button>
-            <button type="button" data-mode-btn="raw" title="Raw Markdown editor (2)">2 Raw</button>
-            <button type="button" data-mode-btn="split" title="Live Split view (3)">3 Split</button>
+            <button type="button" data-mode-btn="styled" class="active" aria-pressed="true" title="Styled view (1)">1 Styled</button>
+            <button type="button" data-mode-btn="raw" aria-pressed="false" title="Raw Markdown editor (2)">2 Raw</button>
+            <button type="button" data-mode-btn="split" aria-pressed="false" title="Live Split view (3)">3 Split</button>
           </div>
-          <button class="chrome-btn" type="button" data-toggle-review title="Toggle --review human-in-the-loop mode">--review</button>
-          <button class="chrome-btn hide-sm" type="button" data-toggle-search title="Search in document (/)">/</button>
-          <button class="chrome-btn hide-sm" type="button" data-toggle-outline title="Toggle TOC outline (o)">TOC</button>
-          <button class="chrome-btn" type="button" data-toggle-theme title="Theme picker (t)">Theme</button>
-          <button class="chrome-btn" type="button" data-open-palette title="Command Palette"><span data-mod-k>Ctrl+K</span></button>
+          <button class="chrome-btn" type="button" data-toggle-review aria-pressed="false" title="Toggle --review human-in-the-loop mode">--review</button>
+          <button class="chrome-btn hide-sm" type="button" data-toggle-search aria-label="Search in document" aria-expanded="false" title="Search in document (/)">/</button>
+          <button class="chrome-btn hide-sm" type="button" data-toggle-outline aria-expanded="false" aria-controls="outline-drawer" title="Toggle TOC outline (o)">TOC</button>
+          <button class="chrome-btn" type="button" data-toggle-theme aria-haspopup="menu" aria-expanded="false" title="Theme picker (t)">Theme</button>
+          <button class="chrome-btn hide-sm" type="button" data-open-help aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
+          <button class="chrome-btn" type="button" data-open-palette aria-label="Open Command Palette" title="Command Palette"><span data-mod-k>Ctrl+K</span></button>
         </div>
 
         <!-- Windows 11 native caption buttons -->
         <div class="win-caption-btns" aria-label="Windows window controls">
-          <button class="win-cap" type="button" data-tl-min title="Minimize to desk">
+          <button class="win-cap" type="button" data-tl-min aria-label="Minimize window" title="Minimize to desk">
             <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><line x1="0" y1="5" x2="10" y2="5" stroke="currentColor" stroke-width="1"/></svg>
           </button>
-          <button class="win-cap" type="button" data-tl-max title="Cycle chrome density (z)">
+          <button class="win-cap" type="button" data-tl-max aria-label="Cycle chrome density" title="Cycle chrome density (z)">
             <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><rect x="0.5" y="0.5" width="9" height="9" stroke="currentColor" stroke-width="1"/></svg>
           </button>
-          <button class="win-cap close" type="button" data-tl-close title="Close window (reveals the carpenter's desk!)">
+          <button class="win-cap close" type="button" data-tl-close aria-label="Close window" title="Close window (reveals the carpenter's desk!)">
             <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1L9 9M9 1L1 9" stroke="currentColor" stroke-width="1.15"/></svg>
           </button>
         </div>
 
         <!-- Linux GNOME / Adwaita circular caption buttons -->
         <div class="linux-caption-btns" aria-label="Linux window controls">
-          <button class="lin-cap" type="button" data-tl-min title="Minimize to desk">
+          <button class="lin-cap" type="button" data-tl-min aria-label="Minimize window" title="Minimize to desk">
             <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><line x1="1" y1="7" x2="9" y2="7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
           </button>
-          <button class="lin-cap" type="button" data-tl-max title="Cycle chrome density (z)">
+          <button class="lin-cap" type="button" data-tl-max aria-label="Cycle chrome density" title="Cycle chrome density (z)">
             <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><rect x="1.5" y="1.5" width="7" height="7" rx="1" stroke="currentColor" stroke-width="1.3"/></svg>
           </button>
-          <button class="lin-cap close" type="button" data-tl-close title="Close window (reveals the carpenter's desk!)">
+          <button class="lin-cap close" type="button" data-tl-close aria-label="Close window" title="Close window (reveals the carpenter's desk!)">
             <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2L8 8M8 2L2 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
           </button>
         </div>
@@ -138,44 +151,50 @@
       <div class="theme-popover" data-theme-popover role="menu" aria-label="Choose a kerf theme"></div>
 
       <!-- Review Mode Banner -->
-      <div class="review-banner">
+      <div class="review-banner" role="region" aria-label="Review mode controls">
         <div class="review-banner-left">
           <span class="review-pill">--review</span>
-          <span>Hover any block and click <code>+ note</code> to attach line-anchored feedback.</span>
-          <code data-review-count>0 notes</code>
+          <span>Click <code>+ note</code> on any block to attach line-anchored feedback.</span>
+          <code data-review-count aria-live="polite">0 notes</code>
         </div>
         <div class="review-actions">
           <button class="rbtn changes" type="button" data-review-changes>Request Changes (10)</button>
           <button class="rbtn approve" type="button" data-review-approve>Approve (0) ✓</button>
-          <button class="rbtn ghost" type="button" data-review-exit title="Exit review mode">✕</button>
+          <button class="rbtn ghost" type="button" data-review-exit aria-label="Exit review mode" title="Exit review mode">✕</button>
         </div>
       </div>
 
       <!-- In-Doc Search Strip -->
-      <div class="search-strip" data-search-strip>
-        <span style="font-family:var(--font-mono);color:var(--accent)">/</span>
-        <input type="text" data-search-input placeholder="Find in document...">
-        <button class="chrome-btn" type="button" data-close-search>Esc</button>
+      <div class="search-strip" data-search-strip role="search" aria-label="Find in document">
+        <span aria-hidden="true" style="font-family:var(--font-mono);color:var(--accent)">/</span>
+        <input type="search" data-search-input aria-label="Find in document" placeholder="Find in document...">
+        <span class="search-count" data-search-count aria-live="polite"></span>
+        <button class="chrome-btn" type="button" data-close-search aria-label="Close search">Esc</button>
       </div>
 
       <!-- Body: File Drawer + Styled/Split/Raw Workspace + TOC Outline -->
       <div class="app-body">
-        <aside class="file-drawer" aria-label="Workspace files">
+        <div class="drawer-backdrop" data-drawer-backdrop aria-hidden="true"></div>
+
+        <aside id="file-drawer" class="file-drawer" aria-label="Workspace files">
           <div class="drawer-heading">
             <span>kerf-website/</span>
-            <span>6 .md</span>
+            <span class="drawer-head-right">
+              <span>6 .md</span>
+              <button class="drawer-close-btn" type="button" data-close-drawers aria-label="Close file drawer">✕</button>
+            </span>
           </div>
           <div data-file-list></div>
           <div class="drawer-footer-note">
-            Every tab here is real editable Markdown. Hit <strong>3</strong> and mess with it!
+            Every tab here is real editable Markdown. Switch to <strong>Split</strong> and edit live!
           </div>
         </aside>
 
         <section class="workspace" data-workspace data-mode="styled" aria-label="Markdown document">
           <div class="pane-styled">
-            <article class="prose-col" data-prose-col></article>
+            <article id="main-doc" class="prose-col" data-prose-col tabindex="-1"></article>
           </div>
-          <div class="kerf-splitter" data-splitter title="Drag the kerf!"></div>
+          <div class="kerf-splitter" data-splitter role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize split view" aria-valuemin="22" aria-valuemax="78" aria-valuenow="54" title="Drag or use arrow keys to resize split"></div>
           <div class="pane-raw">
             <div class="raw-bar">
               <span data-raw-meta>README.md · live editable</span>
@@ -185,19 +204,46 @@
           </div>
         </section>
 
-        <aside class="outline-drawer" aria-label="Table of contents">
+        <aside id="outline-drawer" class="outline-drawer" aria-label="Table of contents">
           <div class="drawer-heading">
             <span>Outline</span>
-            <kbd>o</kbd>
+            <span class="drawer-head-right">
+              <kbd class="hide-sm">o</kbd>
+              <button class="drawer-close-btn" type="button" data-close-drawers aria-label="Close outline">✕</button>
+            </span>
           </div>
           <div data-outline-list></div>
         </aside>
       </div>
 
+      <!-- Mobile Bottom Navigation Dock (shown <= 860px) -->
+      <nav class="mobile-dock" aria-label="Workbench mobile controls">
+        <button class="dock-btn" type="button" data-toggle-files aria-expanded="false" aria-controls="file-drawer">
+          <span class="dock-ico" aria-hidden="true">☰</span>
+          <span>Files</span>
+        </button>
+        <button class="dock-btn" type="button" data-cycle-mode aria-label="Cycle view mode">
+          <span class="dock-ico" aria-hidden="true">◫</span>
+          <span data-mobile-mode-label>Styled</span>
+        </button>
+        <button class="dock-btn" type="button" data-toggle-review aria-pressed="false">
+          <span class="dock-ico" aria-hidden="true">✓</span>
+          <span>Review</span>
+        </button>
+        <button class="dock-btn" type="button" data-toggle-outline aria-expanded="false" aria-controls="outline-drawer">
+          <span class="dock-ico" aria-hidden="true">§</span>
+          <span>Outline</span>
+        </button>
+        <button class="dock-btn" type="button" data-open-palette>
+          <span class="dock-ico" aria-hidden="true">⌘</span>
+          <span>Menu</span>
+        </button>
+      </nav>
+
       <!-- Bottom Status Bar -->
       <footer class="status-bar">
         <div class="status-left">
-          <span><span class="status-dot"></span><span data-status-file>README.md</span></span>
+          <span><span class="status-dot" aria-hidden="true"></span><span data-status-file>README.md</span></span>
           <span data-status-mode>styled</span>
           <span class="hide-sm">MIT · by <a href="https://justintout.com" style="color:inherit">Justin Tout</a></span>
         </div>
@@ -213,19 +259,46 @@
   <div class="modal-backdrop" data-palette-modal role="dialog" aria-modal="true" aria-label="Command Palette">
     <div class="modal-box">
       <div class="palette-in">
-        <span style="font-family:var(--font-mono);color:var(--accent);font-weight:700">&gt;</span>
-        <input type="text" placeholder="Jump to file, switch theme, toggle Split, or cause chaos...">
-        <kbd>Esc</kbd>
+        <span aria-hidden="true" style="font-family:var(--font-mono);color:var(--accent);font-weight:700">&gt;</span>
+        <input type="text" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="palette-listbox" aria-label="Filter commands" placeholder="Jump to file, switch theme, toggle Split, or cause chaos...">
+        <button class="chrome-btn" type="button" data-close-palette aria-label="Close Command Palette">Esc</button>
       </div>
-      <ul class="palette-list" role="listbox"></ul>
+      <ul id="palette-listbox" class="palette-list" role="listbox" aria-label="Commands"></ul>
+    </div>
+  </div>
+
+  <!-- ? Keyboard Shortcuts Modal -->
+  <div class="modal-backdrop" data-help-modal role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
+    <div class="modal-box">
+      <div class="widget-head">
+        <span id="help-modal-title">Keyboard Shortcuts</span>
+        <button class="chrome-btn" type="button" data-close-help-modal aria-label="Close keyboard shortcuts">Esc ×</button>
+      </div>
+      <div class="modal-body shortcuts-body">
+        <div class="shortcuts-group">
+          <div class="shortcuts-heading">Views &amp; Panels</div>
+          <div class="shortcut-row"><span>Styled / Raw / Split view</span><span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></span></div>
+          <div class="shortcut-row"><span>Toggle file drawer</span><kbd>f</kbd></div>
+          <div class="shortcut-row"><span>Toggle TOC outline</span><kbd>o</kbd></div>
+          <div class="shortcut-row"><span>Cycle chrome (Full / Minimal / Zen)</span><kbd>z</kbd></div>
+        </div>
+        <div class="shortcuts-group">
+          <div class="shortcuts-heading">Navigation &amp; Tools</div>
+          <div class="shortcut-row"><span>Command Palette</span><kbd data-mod-k>Ctrl+K</kbd></div>
+          <div class="shortcut-row"><span>Find in document</span><kbd>/</kbd></div>
+          <div class="shortcut-row"><span>Theme picker</span><kbd>t</kbd></div>
+          <div class="shortcut-row"><span>Scroll down / up</span><span><kbd>j</kbd> <kbd>k</kbd></span></div>
+          <div class="shortcut-row"><span>Show or hide this modal</span><kbd>?</kbd></div>
+        </div>
+      </div>
     </div>
   </div>
 
   <!-- Review Decision JSON Receipt Modal -->
-  <div class="modal-backdrop" data-review-modal role="dialog" aria-modal="true" aria-label="Review JSON output">
+  <div class="modal-backdrop" data-review-modal role="dialog" aria-modal="true" aria-labelledby="review-modal-heading">
     <div class="modal-box">
       <div class="widget-head">
-        <span>kerf --review stdout payload</span>
+        <span id="review-modal-heading">kerf --review stdout payload</span>
         <strong data-review-modal-title>exit 0 · approved</strong>
       </div>
       <div class="modal-body">
@@ -239,16 +312,16 @@
   </div>
 
   <!-- Fake Electron Boot Gag Modal -->
-  <div class="modal-backdrop" data-electron-modal role="dialog" aria-modal="true" aria-label="Fake Electron viewer loading">
+  <div class="modal-backdrop" data-electron-modal role="dialog" aria-modal="true" aria-labelledby="electron-modal-title">
     <div class="modal-box">
       <div class="widget-head">
-        <span>electron-md (Not Responding)</span>
+        <span id="electron-modal-title">electron-md (Not Responding)</span>
         <span>PID 48219 · 612 MB</span>
       </div>
       <div class="modal-body">
         <p style="margin:0 0 4px;font-weight:650;color:var(--fg-heading)">Launching Chromium to read a 3 KB text file...</p>
-        <div class="fake-progress"><div class="fake-progress-bar" data-elec-bar></div></div>
-        <p data-elec-msg style="margin:0 0 14px;font:500 0.8rem/1.4 var(--font-mono);color:var(--fg-muted)">Spawning 4 Chromium renderer processes...</p>
+        <div class="fake-progress" role="progressbar" aria-label="Fake Electron boot progress" aria-valuemin="0" aria-valuemax="100"><div class="fake-progress-bar" data-elec-bar></div></div>
+        <p data-elec-msg aria-live="polite" style="margin:0 0 14px;font:500 0.8rem/1.4 var(--font-mono);color:var(--fg-muted)">Spawning 4 Chromium renderer processes...</p>
         <div style="display:flex;justify-content:flex-end">
           <button class="btn primary" type="button" data-close-electron-gag>Okay fine, just open kerf (38ms)</button>
         </div>

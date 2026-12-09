@@ -46,10 +46,19 @@
     syncThemeUI();
   }
 
+  function prefersReducedMotion() {
+    return matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
   function syncThemeUI() {
     const id = currentTheme();
     document.querySelectorAll("[data-theme-choice]").forEach((b) => {
-      b.setAttribute("aria-pressed", String(b.dataset.themeChoice === id));
+      const active = b.dataset.themeChoice === id;
+      if (b.getAttribute("role") === "menuitemradio") {
+        b.setAttribute("aria-checked", String(active));
+      } else {
+        b.setAttribute("aria-pressed", String(active));
+      }
     });
     document.querySelectorAll("[data-status-theme]").forEach((el) => {
       el.textContent = customAccent ? `${id} (${customAccent})` : id;
@@ -74,6 +83,10 @@ max_prose_width = 820
 watch = true
 vim_keys = true
 sync_split = true`;
+  }
+
+  function isMobileDevice() {
+    return /iphone|ipad|ipod|android/i.test(navigator.userAgent || "");
   }
 
   function detectOS() {
@@ -103,7 +116,9 @@ sync_split = true`;
     }[os];
     document.querySelectorAll("[data-kerf-bin]").forEach((el) => (el.textContent = binNames[0]));
     document.querySelectorAll("[data-elec-bin]").forEach((el) => (el.textContent = binNames[1]));
-    const dl = DOWNLOADS[os] || DOWNLOADS.windows;
+    const dl = (silent && isMobileDevice())
+      ? DOWNLOADS.mobile
+      : (DOWNLOADS[os] || DOWNLOADS.windows);
     document.querySelectorAll("[data-os-download]").forEach((a) => {
       a.href = dl.url;
       const lbl = a.querySelector("[data-os-label]");
@@ -119,6 +134,7 @@ sync_split = true`;
     macos: { label: "Download Kerf.dmg", short: "macOS (.dmg)", url: `https://github.com/${REPO}/releases/latest/download/Kerf.dmg` },
     windows: { label: "Download Windows .zip", short: "Windows (.zip)", url: `https://github.com/${REPO}/releases/latest/download/kerf-windows-amd64.zip` },
     linux: { label: "Download Linux .tar.gz", short: "Linux (.tar.gz)", url: `https://github.com/${REPO}/releases/latest/download/kerf-linux-amd64.tar.gz` },
+    mobile: { label: "Download kerf", short: "All releases", url: `https://github.com/${REPO}/releases/latest` },
   };
 
   /* ----------------------------------------------------------------
@@ -130,6 +146,8 @@ sync_split = true`;
     if (!el) {
       el = document.createElement("div");
       el.className = "toast";
+      el.setAttribute("role", "status");
+      el.setAttribute("aria-live", "polite");
       document.body.appendChild(el);
     }
     el.textContent = msg;
@@ -139,6 +157,7 @@ sync_split = true`;
   }
 
   function burstSparks(x, y) {
+    if (prefersReducedMotion()) return;
     const cs = getComputedStyle(root);
     const colors = [
       cs.getPropertyValue("--accent").trim() || "#60a5fa",
@@ -701,12 +720,81 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
     const themePopover = shell.querySelector("[data-theme-popover]");
     const searchStrip = shell.querySelector("[data-search-strip]");
     const searchInput = shell.querySelector("[data-search-input]");
+    const searchCountEl = shell.querySelector("[data-search-count]");
+    const drawerBackdrop = shell.querySelector("[data-drawer-backdrop]");
     const noteCountEl = shell.querySelector("[data-review-count]");
     const statusMode = shell.querySelector("[data-status-mode]");
     const statusFile = shell.querySelector("[data-status-file]");
+    const mobileModeLabel = shell.querySelector("[data-mobile-mode-label]");
 
     // Match real kerf: both drawers start tucked away (press f or o anytime!)
     shell.classList.add("hide-files", "hide-outline");
+
+    function isMobileViewport() {
+      return window.innerWidth <= 860;
+    }
+
+    function syncDrawers() {
+      const filesOpen = !shell.classList.contains("hide-files");
+      const outlineOpen = !shell.classList.contains("hide-outline");
+      shell.querySelectorAll("[data-toggle-files]").forEach((b) => {
+        b.setAttribute("aria-expanded", String(filesOpen));
+        b.classList.toggle("active", filesOpen);
+      });
+      shell.querySelectorAll("[data-toggle-outline]").forEach((b) => {
+        b.setAttribute("aria-expanded", String(outlineOpen));
+        b.classList.toggle("active", outlineOpen);
+      });
+      if (drawerBackdrop) {
+        drawerBackdrop.classList.toggle("open", isMobileViewport() && (filesOpen || outlineOpen));
+      }
+    }
+
+    function closeDrawers() {
+      shell.classList.add("hide-files", "hide-outline");
+      syncDrawers();
+    }
+
+    function toggleFilesDrawer() {
+      const willOpen = shell.classList.contains("hide-files");
+      shell.classList.toggle("hide-files", !willOpen);
+      if (willOpen && isMobileViewport()) shell.classList.add("hide-outline");
+      syncDrawers();
+    }
+
+    function toggleOutlineDrawer() {
+      const willOpen = shell.classList.contains("hide-outline");
+      shell.classList.toggle("hide-outline", !willOpen);
+      if (willOpen && isMobileViewport()) shell.classList.add("hide-files");
+      syncDrawers();
+    }
+
+    let modalReturnFocus = null;
+    function getFocusable(container) {
+      return [...container.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+        .filter((el) => el.offsetParent !== null);
+    }
+
+    function openModal(modal, focusEl) {
+      if (!modal) return;
+      modalReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      modal.classList.add("open");
+      const target = focusEl || getFocusable(modal)[0];
+      if (target) setTimeout(() => target.focus(), 10);
+    }
+
+    function closeModal(modal) {
+      if (!modal || !modal.classList.contains("open")) return;
+      modal.classList.remove("open");
+      if (modalReturnFocus && typeof modalReturnFocus.focus === "function") {
+        modalReturnFocus.focus();
+      }
+      modalReturnFocus = null;
+    }
+
+    function activeOpenModal() {
+      return [palModal, helpModal, revModal, elecModal].find((m) => m && m.classList.contains("open")) || null;
+    }
 
     function openFile(name, opts = {}) {
       if (!files[name]) return;
@@ -729,10 +817,25 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
       state.mode = mode;
       workspace.dataset.mode = mode;
       shell.querySelectorAll("[data-mode-btn]").forEach((b) => {
-        b.classList.toggle("active", b.dataset.modeBtn === mode);
+        const active = b.dataset.modeBtn === mode;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-pressed", String(active));
       });
       if (statusMode) statusMode.textContent = mode;
+      if (mobileModeLabel) {
+        const labels = { styled: "Styled", raw: "Raw", split: "Split" };
+        mobileModeLabel.textContent = labels[mode] || mode;
+      }
+      if (splitter) {
+        splitter.setAttribute("aria-orientation", isMobileViewport() ? "horizontal" : "vertical");
+      }
       if (mode !== "styled") syncRawFromFile();
+    }
+
+    function cycleMode() {
+      const order = ["styled", "split", "raw"];
+      setMode(order[(order.indexOf(state.mode) + 1) % order.length]);
+      showToast(`view -> ${state.mode}`);
     }
 
     function cycleChrome() {
@@ -745,7 +848,10 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
     function setReview(on, silent) {
       state.reviewOn = on;
       shell.classList.toggle("review-on", on);
-      shell.querySelector("[data-toggle-review]")?.classList.toggle("active", on);
+      shell.querySelectorAll("[data-toggle-review]").forEach((b) => {
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-pressed", String(on));
+      });
       updateNoteCount();
       if (!silent) showToast(on ? "--review mode ON (click + note on any block)" : "--review mode off");
     }
@@ -769,25 +875,42 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
     function renderChrome() {
       // Tabs
       tabStrip.innerHTML = "";
-      for (const name of Object.keys(files)) {
+      const names = Object.keys(files);
+      names.forEach((name, idx) => {
+        const active = name === state.activeFile;
         const btn = document.createElement("button");
         btn.className = "doc-tab";
         btn.type = "button";
-        btn.setAttribute("aria-selected", String(name === state.activeFile));
-        btn.innerHTML = `${esc(name)}${files[name].dirty ? '<span class="dot-dirty" title="edited live"></span>' : ""}`;
+        btn.setAttribute("role", "tab");
+        btn.setAttribute("aria-selected", String(active));
+        btn.tabIndex = active ? 0 : -1;
+        btn.innerHTML = `${esc(name)}${files[name].dirty ? '<span class="dot-dirty" title="edited live" aria-label="modified"></span>' : ""}`;
         btn.addEventListener("click", () => openFile(name));
+        btn.addEventListener("keydown", (e) => {
+          if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+            e.preventDefault();
+            const next = (idx + (e.key === "ArrowRight" ? 1 : -1) + names.length) % names.length;
+            openFile(names[next]);
+            tabStrip.children[next]?.focus();
+          }
+        });
         tabStrip.appendChild(btn);
-      }
+        if (active && isMobileViewport()) {
+          requestAnimationFrame(() => btn.scrollIntoView({ inline: "nearest", block: "nearest" }));
+        }
+      });
       // Sidebar file list
       fileList.innerHTML = "";
       for (const [name, f] of Object.entries(files)) {
+        const active = name === state.activeFile;
         const btn = document.createElement("button");
-        btn.className = `file-item${name === state.activeFile ? " active" : ""}`;
+        btn.className = `file-item${active ? " active" : ""}`;
         btn.type = "button";
+        if (active) btn.setAttribute("aria-current", "page");
         btn.innerHTML = `<span>${esc(name)}</span><span class="file-tag">${esc(f.tag)}</span>`;
         btn.addEventListener("click", () => {
           openFile(name);
-          if (window.innerWidth < 760) shell.classList.add("hide-files");
+          if (isMobileViewport()) closeDrawers();
         });
         fileList.appendChild(btn);
       }
@@ -833,7 +956,10 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
           olBtn.className = `outline-link h${b.level}`;
           olBtn.type = "button";
           olBtn.textContent = b.text;
-          olBtn.addEventListener("click", () => wrap.scrollIntoView({ behavior: "smooth", block: "start" }));
+          olBtn.addEventListener("click", () => {
+            wrap.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
+            if (isMobileViewport()) closeDrawers();
+          });
           outlineList.appendChild(olBtn);
         } else if (b.type === "scribble") {
           const div = document.createElement("div");
@@ -858,8 +984,9 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
           cbtn.className = "copy-mini";
           cbtn.type = "button";
           cbtn.textContent = "Copy";
+          cbtn.setAttribute("aria-label", `Copy ${b.lang || "code"} snippet`);
           cbtn.addEventListener("click", async () => {
-            try { await navigator.clipboard.writeText(b.code); cbtn.textContent = "Copied!"; } catch {}
+            try { await navigator.clipboard.writeText(b.code); cbtn.textContent = "Copied!"; showToast("copied code"); } catch {}
             setTimeout(() => (cbtn.textContent = "Copy"), 1400);
           });
           pre.appendChild(cbtn);
@@ -883,6 +1010,8 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
           b.items.forEach((it) => {
             const li = document.createElement("li");
             if (it.checked) li.className = "checked";
+            const label = document.createElement("label");
+            label.className = "task-label";
             const cb = document.createElement("input");
             cb.type = "checkbox";
             cb.checked = Boolean(it.checked);
@@ -897,8 +1026,10 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
               showToast(`flipped line ${it.lineIdx + 1}: ${cb.checked ? "[x]" : "[ ]"}`);
             });
             const sp = document.createElement("span");
+            sp.className = "task-text";
             sp.innerHTML = formatInline(it.text, state.searchQuery);
-            li.append(cb, sp);
+            label.append(cb, sp);
+            li.appendChild(label);
             ul.appendChild(li);
           });
           wrap.appendChild(ul);
@@ -940,6 +1071,7 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
             const inp = document.createElement("input");
             inp.type = "text";
             inp.value = existingNote?.comment || "";
+            inp.setAttribute("aria-label", `Review note for lines ${b.startLine} to ${b.endLine}`);
             inp.placeholder = `Attach comment to L${b.startLine}–L${b.endLine}...`;
             const save = (txt) => {
               const clean = txt.trim();
@@ -987,6 +1119,15 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
 
         styledCol.appendChild(wrap);
       });
+
+      if (searchCountEl) {
+        if (!state.searchQuery) {
+          searchCountEl.textContent = "";
+        } else {
+          const hits = styledCol.querySelectorAll("mark.search-match").length;
+          searchCountEl.textContent = `${hits} match${hits === 1 ? "" : "es"}`;
+        }
+      }
     }
 
     /* ------------------------------------------------------------
@@ -994,7 +1135,7 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
        ------------------------------------------------------------ */
     function buildWidget(name) {
       if (name === "ctas") {
-        const dl = DOWNLOADS[activeOS] || DOWNLOADS.windows;
+        const dl = isMobileDevice() ? DOWNLOADS.mobile : (DOWNLOADS[activeOS] || DOWNLOADS.windows);
         const div = document.createElement("div");
         div.className = "cta-strip";
         div.innerHTML = `
@@ -1005,7 +1146,7 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
         `;
         div.querySelector("[data-w-split]").addEventListener("click", () => {
           setMode("split");
-          showToast("Split mode! Type anything in the right pane →");
+          showToast(isMobileViewport() ? "Split mode! Drag the divider or edit below" : "Split mode! Type anything in the right pane →");
         });
         div.querySelector("[data-w-review]").addEventListener("click", () => openFile("AGENTS.md"));
         div.querySelector("[data-w-race]").addEventListener("click", () => openFile("SPEED.md"));
@@ -1015,12 +1156,13 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
       if (name === "video") {
         const box = document.createElement("div");
         box.className = "widget-box";
+        const autoAttr = prefersReducedMotion() ? "" : "autoplay";
         box.innerHTML = `
           <div class="widget-head">
             <span>kerf-demo.mp4 · 30s unedited capture of the real Go + Gio app</span>
             <span>731 KB</span>
           </div>
-          <video class="video-player" src="assets/kerf-demo.mp4" autoplay muted loop playsinline controls preload="metadata"></video>
+          <video class="video-player" src="assets/kerf-demo.mp4" ${autoAttr} muted loop playsinline controls preload="metadata" aria-label="30-second demo capture of kerf desktop app"></video>
         `;
         return box;
       }
@@ -1207,9 +1349,17 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
     });
 
     /* ------------------------------------------------------------
-       DRAGGABLE SAW-KERF SPLITTER
+       DRAGGABLE & KEYBOARD-RESIZABLE SAW-KERF SPLITTER
        ------------------------------------------------------------ */
     let dragging = false;
+    let splitPct = 54;
+    function applySplitPct(pct) {
+      splitPct = Math.min(78, Math.max(22, pct));
+      styledPane.style.flex = `0 0 ${splitPct.toFixed(1)}%`;
+      rawPane.style.flex = `1 1 ${(100 - splitPct).toFixed(1)}%`;
+      splitter.setAttribute("aria-valuenow", String(Math.round(splitPct)));
+      if (statusMode) statusMode.textContent = `split ${Math.round(splitPct)}% | ${Math.round(100 - splitPct)}%`;
+    }
     splitter.addEventListener("pointerdown", (e) => {
       dragging = true;
       splitter.classList.add("dragging");
@@ -1218,13 +1368,11 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
     splitter.addEventListener("pointermove", (e) => {
       if (!dragging) return;
       const rect = workspace.getBoundingClientRect();
-      const vertical = window.innerWidth <= 860;
+      const vertical = isMobileViewport();
       const pct = vertical
-        ? Math.min(78, Math.max(22, ((e.clientY - rect.top) / rect.height) * 100))
-        : Math.min(78, Math.max(22, ((e.clientX - rect.left) / rect.width) * 100));
-      styledPane.style.flex = `0 0 ${pct.toFixed(1)}%`;
-      rawPane.style.flex = `1 1 ${(100 - pct).toFixed(1)}%`;
-      if (statusMode) statusMode.textContent = `split ${Math.round(pct)}% | ${Math.round(100 - pct)}%`;
+        ? ((e.clientY - rect.top) / rect.height) * 100
+        : ((e.clientX - rect.left) / rect.width) * 100;
+      applySplitPct(pct);
     });
     const stopDrag = () => {
       dragging = false;
@@ -1232,13 +1380,29 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
     };
     splitter.addEventListener("pointerup", stopDrag);
     splitter.addEventListener("pointercancel", stopDrag);
+    splitter.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        e.preventDefault();
+        applySplitPct(splitPct - 4);
+      } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+        e.preventDefault();
+        applySplitPct(splitPct + 4);
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        applySplitPct(22);
+      } else if (e.key === "End") {
+        e.preventDefault();
+        applySplitPct(78);
+      }
+    });
 
     /* ------------------------------------------------------------
        CLOSE TO CARPENTER'S DESKTOP + FAKE ELECTRON GAG
        ------------------------------------------------------------ */
     function closeWindowToDesk() {
       shell.classList.add("closed");
-      showToast("Closed kerf. Double-click an icon on the desk!");
+      showToast("Closed kerf. Click an icon on the desk!");
+      document.querySelector("[data-reopen-kerf]")?.focus();
     }
 
     function reopenKerfWindow() {
@@ -1249,6 +1413,7 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
       shell.classList.add("pop-open");
       const dt = Math.max(4, Math.round(performance.now() - t0 + 11));
       showToast(`kerf launched in ${dt}ms · 0 splash screens`);
+      styledCol?.focus();
     }
 
     shell.querySelectorAll("[data-tl-close]").forEach((b) => b.addEventListener("click", closeWindowToDesk));
@@ -1262,10 +1427,17 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
     const elecMsg = document.querySelector("[data-elec-msg]");
     let elecTimers = [];
 
+    function closeElectronGag(reopen = true) {
+      elecTimers.forEach(clearTimeout);
+      elecTimers = [];
+      closeModal(elecModal);
+      if (reopen) reopenKerfWindow();
+    }
+
     function openElectronGag() {
       elecTimers.forEach(clearTimeout);
       elecTimers = [];
-      elecModal.classList.add("open");
+      openModal(elecModal, elecModal?.querySelector("[data-close-electron-gag]"));
       elecBar.style.width = "8%";
       elecMsg.textContent = "Spawning 4 Chromium renderer processes...";
       elecTimers.push(setTimeout(() => { elecBar.style.width = "31%"; elecMsg.textContent = "Allocating 512 MB RAM to read 14 lines of Markdown..."; }, 650));
@@ -1275,12 +1447,9 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
 
     document.querySelector("[data-open-electron-gag]")?.addEventListener("click", openElectronGag);
     document.querySelectorAll("[data-close-electron-gag]").forEach((b) => {
-      b.addEventListener("click", () => {
-        elecTimers.forEach(clearTimeout);
-        elecModal.classList.remove("open");
-        reopenKerfWindow();
-      });
+      b.addEventListener("click", () => closeElectronGag(true));
     });
+    elecModal?.addEventListener("click", (e) => { if (e.target === elecModal) closeElectronGag(true); });
 
     /* ------------------------------------------------------------
        REVIEW DECISION MODAL (Approve / Request Changes JSON)
@@ -1301,7 +1470,7 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
       revTitle.textContent = `exit ${exitCode} · ${decision}`;
       revTitle.style.color = approved ? "var(--tip)" : "var(--warning)";
       revCode.textContent = JSON.stringify(payload, null, 2);
-      revModal.classList.add("open");
+      openModal(revModal, revModal?.querySelector("[data-close-review-modal]"));
       if (approved && ev) {
         const r = ev.currentTarget.getBoundingClientRect();
         burstSparks(r.left + r.width / 2, r.top + r.height / 2);
@@ -1311,36 +1480,88 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
     shell.querySelector("[data-review-approve]")?.addEventListener("click", (e) => finishReview("approved", e));
     shell.querySelector("[data-review-changes]")?.addEventListener("click", (e) => finishReview("changes_requested", e));
     shell.querySelector("[data-review-exit]")?.addEventListener("click", () => setReview(false));
-    revModal?.addEventListener("click", (e) => { if (e.target === revModal) revModal.classList.remove("open"); });
-    document.querySelector("[data-close-review-modal]")?.addEventListener("click", () => revModal.classList.remove("open"));
+    revModal?.addEventListener("click", (e) => { if (e.target === revModal) closeModal(revModal); });
+    document.querySelector("[data-close-review-modal]")?.addEventListener("click", () => closeModal(revModal));
+
+    /* ------------------------------------------------------------
+       ? KEYBOARD SHORTCUTS MODAL
+       ------------------------------------------------------------ */
+    const helpModal = document.querySelector("[data-help-modal]");
+    function toggleHelpModal() {
+      if (!helpModal) return;
+      if (helpModal.classList.contains("open")) {
+        closeModal(helpModal);
+      } else {
+        closeModal(palModal);
+        openModal(helpModal, helpModal.querySelector("[data-close-help-modal]"));
+      }
+    }
+    document.querySelectorAll("[data-open-help]").forEach((b) => b.addEventListener("click", toggleHelpModal));
+    document.querySelectorAll("[data-close-help-modal]").forEach((b) => b.addEventListener("click", () => closeModal(helpModal)));
+    helpModal?.addEventListener("click", (e) => { if (e.target === helpModal) closeModal(helpModal); });
 
     /* ------------------------------------------------------------
        THEME POPOVER, DRAWERS, SEARCH, MODE BUTTONS
        ------------------------------------------------------------ */
     themePopover.innerHTML = THEMES.map(
-      (t) => `<button class="swatch-btn" type="button" data-theme-choice="${t.id}" aria-pressed="${t.id === currentTheme()}">
+      (t) => `<button class="swatch-btn" type="button" role="menuitemradio" data-theme-choice="${t.id}" aria-checked="${t.id === currentTheme()}">
         <span>${t.id}</span>
-        <span class="dots">${t.dots.map((d) => `<i style="background:${d}"></i>`).join("")}</span>
+        <span class="dots" aria-hidden="true">${t.dots.map((d) => `<i style="background:${d}"></i>`).join("")}</span>
       </button>`
     ).join("");
+
+    function setThemePopover(open) {
+      themePopover.classList.toggle("open", open);
+      shell.querySelectorAll("[data-toggle-theme]").forEach((b) => {
+        b.setAttribute("aria-expanded", String(open));
+      });
+      if (open) {
+        const activeBtn = themePopover.querySelector('[aria-checked="true"]') || themePopover.querySelector("button");
+        activeBtn?.focus();
+      }
+    }
+
     themePopover.querySelectorAll("[data-theme-choice]").forEach((b) => {
       b.addEventListener("click", () => {
         applyTheme(b.dataset.themeChoice);
-        themePopover.classList.remove("open");
+        setThemePopover(false);
       });
     });
 
-    shell.querySelector("[data-toggle-theme]")?.addEventListener("click", (e) => {
-      e.stopPropagation();
-      themePopover.classList.toggle("open");
-    });
-    document.addEventListener("click", (e) => {
-      if (!themePopover.contains(e.target)) themePopover.classList.remove("open");
+    themePopover.addEventListener("keydown", (e) => {
+      const items = [...themePopover.querySelectorAll("button")];
+      const idx = items.indexOf(document.activeElement);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setThemePopover(false);
+        shell.querySelector("[data-toggle-theme]")?.focus();
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        items[(idx + 1) % items.length]?.focus();
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        items[(idx - 1 + items.length) % items.length]?.focus();
+      }
     });
 
-    shell.querySelector("[data-toggle-files]")?.addEventListener("click", () => shell.classList.toggle("hide-files"));
-    shell.querySelector("[data-toggle-outline]")?.addEventListener("click", () => shell.classList.toggle("hide-outline"));
-    shell.querySelector("[data-toggle-review]")?.addEventListener("click", () => setReview(!state.reviewOn));
+    shell.querySelectorAll("[data-toggle-theme]").forEach((b) => {
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setThemePopover(!themePopover.classList.contains("open"));
+      });
+    });
+    document.addEventListener("click", (e) => {
+      if (themePopover.classList.contains("open") && !themePopover.contains(e.target)) {
+        setThemePopover(false);
+      }
+    });
+
+    shell.querySelectorAll("[data-toggle-files]").forEach((b) => b.addEventListener("click", toggleFilesDrawer));
+    shell.querySelectorAll("[data-toggle-outline]").forEach((b) => b.addEventListener("click", toggleOutlineDrawer));
+    shell.querySelectorAll("[data-close-drawers]").forEach((b) => b.addEventListener("click", closeDrawers));
+    drawerBackdrop?.addEventListener("click", closeDrawers);
+    shell.querySelectorAll("[data-toggle-review]").forEach((b) => b.addEventListener("click", () => setReview(!state.reviewOn)));
+    shell.querySelectorAll("[data-cycle-mode]").forEach((b) => b.addEventListener("click", cycleMode));
     shell.querySelector("[data-cycle-chrome]")?.addEventListener("click", cycleChrome);
     shell.querySelector("[data-exit-zen]")?.addEventListener("click", () => {
       state.chrome = "full";
@@ -1349,21 +1570,29 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
     shell.querySelectorAll("[data-mode-btn]").forEach((b) => {
       b.addEventListener("click", () => setMode(b.dataset.modeBtn));
     });
+    window.addEventListener("resize", () => {
+      syncDrawers();
+      if (splitter) splitter.setAttribute("aria-orientation", isMobileViewport() ? "horizontal" : "vertical");
+    });
 
     // Search
     function openSearch() {
       searchStrip.classList.add("open");
+      shell.querySelectorAll("[data-toggle-search]").forEach((b) => b.setAttribute("aria-expanded", "true"));
       searchInput.focus();
       searchInput.select();
     }
     function closeSearch() {
       searchStrip.classList.remove("open");
+      shell.querySelectorAll("[data-toggle-search]").forEach((b) => b.setAttribute("aria-expanded", "false"));
       state.searchQuery = "";
       searchInput.value = "";
       renderStyled();
     }
-    shell.querySelector("[data-toggle-search]")?.addEventListener("click", () => {
-      searchStrip.classList.contains("open") ? closeSearch() : openSearch();
+    shell.querySelectorAll("[data-toggle-search]").forEach((b) => {
+      b.addEventListener("click", () => {
+        searchStrip.classList.contains("open") ? closeSearch() : openSearch();
+      });
     });
     shell.querySelector("[data-close-search]")?.addEventListener("click", closeSearch);
     searchInput?.addEventListener("input", () => {
@@ -1385,10 +1614,11 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
       { title: "View: Raw Markdown (2)", meta: "mode", run: () => setMode("raw") },
       { title: "View: Live Split Editor (3)", meta: "mode", run: () => setMode("split") },
       { title: "Toggle --review approval mode", meta: "agent", run: () => setReview(!state.reviewOn) },
-      { title: "Toggle File Drawer (f)", meta: "layout", run: () => shell.classList.toggle("hide-files") },
-      { title: "Toggle TOC Outline (o)", meta: "layout", run: () => shell.classList.toggle("hide-outline") },
+      { title: "Toggle File Drawer (f)", meta: "layout", run: toggleFilesDrawer },
+      { title: "Toggle TOC Outline (o)", meta: "layout", run: toggleOutlineDrawer },
       { title: "Cycle Chrome: Full -> Minimal -> Zen (z)", meta: "layout", run: cycleChrome },
       { title: "Search inside document (/)", meta: "find", run: openSearch },
+      { title: "Keyboard shortcuts (?)", meta: "help", run: toggleHelpModal },
       ...THEMES.map((t) => ({ title: `Theme: ${t.id}`, meta: t.dark ? "dark" : "light", run: () => applyTheme(t.id) })),
       { title: "Window chrome: Windows 11", meta: "os", run: () => applyOS("windows") },
       { title: "Window chrome: macOS", meta: "os", run: () => applyOS("macos") },
@@ -1407,56 +1637,111 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
       palFiltered.forEach((c, idx) => {
         const li = document.createElement("li");
         li.className = "palette-row";
+        li.id = `pal-opt-${idx}`;
+        li.setAttribute("role", "option");
         li.setAttribute("aria-selected", String(idx === palIdx));
         li.innerHTML = `<span>${esc(c.title)}</span><small>${esc(c.meta)}</small>`;
-        li.addEventListener("mouseenter", () => { palIdx = idx; [...palList.children].forEach((n, j) => n.setAttribute("aria-selected", String(j === palIdx))); });
-        li.addEventListener("click", () => { palModal.classList.remove("open"); c.run(); });
+        li.addEventListener("mouseenter", () => {
+          palIdx = idx;
+          [...palList.children].forEach((n, j) => n.setAttribute("aria-selected", String(j === palIdx)));
+          palInput.setAttribute("aria-activedescendant", `pal-opt-${palIdx}`);
+        });
+        li.addEventListener("click", () => { closeModal(palModal); c.run(); });
         palList.appendChild(li);
       });
+      if (palFiltered.length > 0) {
+        palInput.setAttribute("aria-activedescendant", `pal-opt-${palIdx}`);
+      } else {
+        palInput.removeAttribute("aria-activedescendant");
+      }
     }
     function openPalette() {
-      palModal.classList.add("open");
+      closeModal(helpModal);
       palInput.value = "";
       palIdx = 0;
       renderPal();
-      setTimeout(() => palInput.focus(), 10);
+      openModal(palModal, palInput);
     }
 
     document.querySelectorAll("[data-open-palette]").forEach((b) => b.addEventListener("click", openPalette));
-    palModal.addEventListener("click", (e) => { if (e.target === palModal) palModal.classList.remove("open"); });
+    document.querySelectorAll("[data-close-palette]").forEach((b) => b.addEventListener("click", () => closeModal(palModal)));
+    palModal.addEventListener("click", (e) => { if (e.target === palModal) closeModal(palModal); });
     palInput.addEventListener("input", () => { palIdx = 0; renderPal(); });
     palInput.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") { e.preventDefault(); palModal.classList.remove("open"); }
+      if (e.key === "Escape") { e.preventDefault(); closeModal(palModal); }
       else if (e.key === "ArrowDown") { e.preventDefault(); palIdx = (palIdx + 1) % Math.max(palFiltered.length, 1); renderPal(); }
       else if (e.key === "ArrowUp") { e.preventDefault(); palIdx = (palIdx - 1 + palFiltered.length) % Math.max(palFiltered.length, 1); renderPal(); }
-      else if (e.key === "Enter" && palFiltered[palIdx]) { e.preventDefault(); const cmd = palFiltered[palIdx]; palModal.classList.remove("open"); cmd.run(); }
+      else if (e.key === "Enter" && palFiltered[palIdx]) { e.preventDefault(); const cmd = palFiltered[palIdx]; closeModal(palModal); cmd.run(); }
     });
 
     /* ------------------------------------------------------------
-       GLOBAL KEYBOARD SHORTCUTS (just like the real kerf!)
+       GLOBAL KEYBOARD SHORTCUTS & MODAL FOCUS TRAP
        ------------------------------------------------------------ */
     document.addEventListener("keydown", (e) => {
+      const openM = activeOpenModal();
+      if (openM) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          if (openM === elecModal) closeElectronGag(true);
+          else closeModal(openM);
+          return;
+        }
+        if (e.key === "?" && openM === helpModal) {
+          e.preventDefault();
+          closeModal(helpModal);
+          return;
+        }
+        if (e.key === "Tab") {
+          const focusables = getFocusable(openM);
+          if (focusables.length > 0) {
+            const first = focusables[0];
+            const last = focusables[focusables.length - 1];
+            if (e.shiftKey && document.activeElement === first) {
+              e.preventDefault();
+              last.focus();
+            } else if (!e.shiftKey && document.activeElement === last) {
+              e.preventDefault();
+              first.focus();
+            }
+          }
+          return;
+        }
+      }
+
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        palModal.classList.contains("open") ? palModal.classList.remove("open") : openPalette();
+        palModal.classList.contains("open") ? closeModal(palModal) : openPalette();
         return;
       }
+      if (e.key === "Escape") {
+        if (themePopover.classList.contains("open")) {
+          setThemePopover(false);
+          return;
+        }
+        if (isMobileViewport() && (!shell.classList.contains("hide-files") || !shell.classList.contains("hide-outline"))) {
+          closeDrawers();
+          return;
+        }
+      }
+
       const tag = document.activeElement?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || palModal.classList.contains("open") || revModal.classList.contains("open")) {
+      if (tag === "INPUT" || tag === "TEXTAREA" || openM) {
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key;
+      const scrollBeh = prefersReducedMotion() ? "auto" : "smooth";
       if (k === "1") setMode("styled");
       else if (k === "2") setMode("raw");
       else if (k === "3") setMode("split");
-      else if (k === "f") shell.classList.toggle("hide-files");
-      else if (k === "o") shell.classList.toggle("hide-outline");
+      else if (k === "f") toggleFilesDrawer();
+      else if (k === "o") toggleOutlineDrawer();
       else if (k === "z") cycleChrome();
-      else if (k === "t") themePopover.classList.toggle("open");
+      else if (k === "t") setThemePopover(!themePopover.classList.contains("open"));
+      else if (k === "?") { e.preventDefault(); toggleHelpModal(); }
       else if (k === "/") { e.preventDefault(); openSearch(); }
-      else if (k === "j") styledPane.scrollBy({ top: 120, behavior: "smooth" });
-      else if (k === "k") styledPane.scrollBy({ top: -120, behavior: "smooth" });
+      else if (k === "j") styledPane.scrollBy({ top: 120, behavior: scrollBeh });
+      else if (k === "k") styledPane.scrollBy({ top: -120, behavior: scrollBeh });
     });
 
     // Hash routing (#agents, #mermaid, #speed, #themes, #download)
@@ -1471,6 +1756,7 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
     const startFile = hashMap[location.hash.toLowerCase()] || "README.md";
     openFile(startFile, { noHash: true, keepReview: startFile === "README.md" });
     setMode("styled");
+    syncDrawers();
   }
 
   /* ----------------------------------------------------------------
