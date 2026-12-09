@@ -73,7 +73,7 @@ func main() {
 		wantStdin = true
 	}
 
-	// Fast warm-reuse IPC path (<2-5ms): disabled in --review mode since review
+	// Fast warm-reuse IPC path (~2ms socket round-trip, ~15ms CLI): disabled in --review mode since review
 	// must block and emit a deterministic decision payload on exit.
 	if cfg.Behavior.ReuseWindow && !opts.Review {
 		var stdinData []byte

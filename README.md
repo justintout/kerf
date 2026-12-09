@@ -9,9 +9,9 @@ Designed for humans and AI agents: opens before you notice an app is launching, 
 ## Highlights
 
 - **Sub-half-bounce startup**: True immediate-mode GPU pipeline (Metal on macOS, Win32/D3D on Windows, native Wayland/Vulkan/GLES on Linux). Zero Electron/WebView overhead, embedded fonts (no OS font-scan stall), virtualized block layout, and async Chroma highlighting & image decoding so Frame 1 paints immediately.
-- **Warm `<5ms` reuse (`--reuse`)**: Hybrid launch model — opens an independent instant window by default, or routes directly to an existing window over a Unix socket / authenticated Windows loopback IPC when `--reuse` (or `behavior.reuse_window = true`) is set.
+- **Warm `~15ms` reuse (`--reuse`)**: Hybrid launch model — opens an independent window by default, or routes directly to an existing window over a Unix socket / authenticated Windows loopback IPC (~2ms socket round-trip) when `--reuse` (or `behavior.reuse_window = true`) is set.
 - **Agent-first CLI & Human-in-the-Loop Review (`--review`)**: Pop a rendered plan/spec for review, attach inline line-anchored block notes, and return structured JSON (`approved` exit `0` / `changes_requested` exit `10` / `dismissed` exit `20`) straight back to the calling agent.
-- **Live Streaming (`--follow` + incremental stdin)**: Pipe an LLM stream or growing log straight into `kerf - --follow` — opens on Frame 1 before EOF and re-renders live at 60fps (including Mermaid diagrams!).
+- **Live Streaming (`--follow` + incremental stdin)**: Pipe an LLM stream or growing log straight into `kerf - --follow` — opens on Frame 1 before EOF and re-renders live as chunks arrive (including Mermaid diagrams!).
 - **Full GFM + Interactive Checkboxes + Native Mermaid + Local Images**: Headings, tables, GitHub alerts, clickable task checkboxes that surgically flip `[ ]` ↔ `[x]` on disk, Chroma 250+ language highlighting with Copy, PNG/JPEG/GIF/WebP images, local + web link handling, and stdlib-only GPU vector Mermaid diagrams (`flowchart`, `sequenceDiagram`, `stateDiagram`, `pie`).
 - **Heavy TOML customization with live hot-reload**: 6 built-in themes (`obsidian-ink`, `paper`, `tokyo-night`, `catppuccin-mocha`, `github-light`, `gruvbox-dark`), per-token hex overrides, custom TTF/OTF fonts, typography rhythm, and layout controls.
 - **Editor-ready modular core**: `internal/doc` keeps raw source bytes in an indexed `Buffer` and stamps every `doc.Block` with exact `SourceRange{Start, End}` byte offsets. Raw mode already runs on Gio's `widget.Editor` (`ReadOnly: true`).
@@ -36,7 +36,7 @@ cat report.md | kerf - --title="Build Report" --chrome=minimal --quit-on-esc
 # Live-watch a file being edited in Split mode, jumping straight to a section
 kerf plan.md --watch --mode=split --anchor=#architecture
 
-# Reuse an existing window in <5ms, or launch a compact always-on-top popup
+# Reuse an existing window in ~15ms, or launch a compact always-on-top popup
 kerf summary.md --reuse --topmost --width=760 --height=620
 
 # Machine-readable CLI manifest & bundled agent skill
@@ -59,7 +59,7 @@ kerf --print-default-config > ~/.config/kerf/config.toml
 | `--line` | `int` | `0` | Jump to 1-based line number |
 | `--width` / `--height` | `int` | `1020` / `760` | Initial window geometry in dp |
 | `--watch` / `--no-watch` | `bool` | `true` | Live reload open files on disk change |
-| `--reuse` / `--new-window` | `bool` | `false` | Open in existing instance via IPC (<5ms) |
+| `--reuse` / `--new-window` | `bool` | `false` | Open in existing instance via IPC (~15ms) |
 | `--topmost` | `bool` | `false` | Float window always-on-top |
 | `--outline` / `--files` | `bool` | `false` | Open TOC outline / file drawer on launch |
 | `--quit-on-esc` | `bool` | `false` | Dismiss window immediately on `Esc` |

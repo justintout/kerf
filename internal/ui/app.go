@@ -324,7 +324,7 @@ func (a *App) startBackgroundServices() {
 		}()
 	}
 
-	// 3. Single-instance IPC listener (so subsequent --reuse calls open in <2-5ms)
+	// 3. Single-instance IPC listener (so subsequent --reuse calls open in ~15ms)
 	if a.opts.EnableIPC {
 		if srv, err := ipc.Listen(a.opts.IPCAddr, func(req ipc.OpenRequest) {
 			a.post(func() {

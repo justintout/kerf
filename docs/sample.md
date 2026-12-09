@@ -9,9 +9,9 @@
 
 | Stage | Target | Strategy |
 | :--- | :---: | ---: |
-| Cold Start (First Paint) | **< 50ms** | Embedded fonts, zero webview, virtualized blocks |
-| Warm Reuse (`--reuse`) | **< 5ms** | Local Unix socket / authenticated Windows IPC |
-| Parse (200-line doc) | **< 100µs** | Goldmark -> Source-Mapped Block IR |
+| Cold Start (First Paint) | **~150ms** | Embedded fonts, zero webview, virtualized blocks |
+| Warm Reuse (`--reuse`) | **~15ms** | Local Unix socket / authenticated Windows IPC |
+| Parse (200-line doc) | **< 0.5ms** | Goldmark -> Source-Mapped Block IR |
 | Syntax Highlighting | **0ms Frame 1** | Async Chroma tokenizer + theme-independent roles |
 
 ## Checklist & Future Editor Path
@@ -21,7 +21,7 @@
 - [x] Native GPU Mermaid vector diagrams (flowchart, sequence, state, pie)
 - [x] Local image decoding (PNG / JPEG / GIF / WebP)
 - [x] TOML config with live hot-reload
-- [ ] Editable `widget.Editor` buffer with undo/redo & save
+- [x] Editable `widget.Editor` buffer with undo/redo & save
 
 ## Code Highlighting
 
@@ -32,8 +32,8 @@ import "fmt"
 
 // Render greets the reader in sub-millisecond time.
 func main() {
-    budgetMs := 50
-    fmt.Printf("kerf first paint target: <%dms\n", budgetMs)
+    budgetMs := 150
+    fmt.Printf("kerf first paint budget: ~%dms\n", budgetMs)
 }
 ```
 
@@ -52,7 +52,7 @@ func main() {
 ```mermaid
 flowchart LR
     CLI[CLI / Agent] --> IPC{Running?}
-    IPC -->|Yes + --reuse| Warm([<5ms Tab Open])
+    IPC -->|Yes + --reuse| Warm([~15ms Tab Open])
     IPC -->|No| Cold[Gio Window]
     Cold --> IR[Goldmark Block IR] --> GPU([GPU First Paint])
 ```
@@ -73,11 +73,11 @@ sequenceDiagram
 ### Cold Startup Budget
 
 ```mermaid
-pie title First-Paint Budget (ms)
-    "OS Window + GPU" : 22
-    "Go Init + Embedded Fonts" : 10
-    "Read + Goldmark IR" : 2
-    "Frame 1 Paint" : 6
+pie title First-Paint Breakdown (ms, macOS)
+    "OS Window + GPU Init" : 93
+    "Frame 1 Layout + Submit" : 20
+    "Go Init + Embedded Fonts" : 15
+    "Read + Goldmark IR" : 1
 ```
 
 ---

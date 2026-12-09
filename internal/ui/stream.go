@@ -7,7 +7,7 @@ import (
 )
 
 // startStdinStream reads Markdown incrementally from r on a background goroutine,
-// coalescing updates every ~35ms so even high-speed LLM token streams paint at 60fps
+// coalescing updates every ~35ms so even high-speed LLM token streams stay responsive
 // without delaying Frame 1 startup.
 func (a *App) startStdinStream(r io.Reader, title string) {
 	if r == nil {

@@ -51,7 +51,7 @@
         <span>Agents &amp; CLI Reference</span>
       </h1>
       <p class="scribble-aside">The no-nonsense static reference sheet for coding agents, shell scripts, and humans who want the exact flags.</p>
-      <p class="md-p">Flags can appear anywhere on the command line (before or after filenames). Pipe ephemeral reports, block on human-in-the-loop reviews with deterministic JSON, or reuse a running window in under 5ms.</p>
+      <p class="md-p">Flags can appear anywhere on the command line (before or after filenames). Pipe ephemeral reports, block on human-in-the-loop reviews with deterministic JSON, or reuse a running window in ~15ms.</p>
 
       <h2 class="md-h2" id="skill">Add the agent skill</h2>
       <p class="md-p">A skill file ships embedded inside the <code>kerf</code> binary so your coding agent knows when and how to open Markdown, stream live output, and run <code>--review</code> gates. Run <code>kerf skill</code> to print the copy matching your installed version.</p>
@@ -101,10 +101,10 @@ cat generated-spec.md | kerf - --title="Migration Plan" --review</code></pre>
 }</code></pre>
 
       <h2 class="md-h2">Live streaming &amp; warm <code>--reuse</code> IPC</h2>
-      <pre class="md-pre"><code># Stream Markdown incrementally before EOF (auto-scrolls at 60fps)
+      <pre class="md-pre"><code># Stream Markdown incrementally before EOF (auto-scrolls as chunks arrive)
 stream-markdown | kerf - --follow --chrome=minimal --quit-on-esc
 
-# Open in an already-running kerf window in &lt;5ms via local IPC
+# Open in an already-running kerf window in ~15ms via local IPC
 kerf report.md --reuse --anchor=#summary
 
 # Machine-readable CLI manifest for tool discovery
@@ -132,7 +132,7 @@ kerf --help-json</code></pre>
             <tr><td><code>--follow</code></td><td><code>bool</code></td><td><code>false</code></td><td>Auto-scroll as stdin streams or files grow</td></tr>
             <tr><td><code>--review</code></td><td><code>bool</code></td><td><code>false</code></td><td>Approve / Request Changes + inline block notes</td></tr>
             <tr><td><code>--review-out</code></td><td><code>path</code></td><td>—</td><td>Also write <code>--review</code> JSON to a file</td></tr>
-            <tr><td><code>--reuse</code> / <code>--new-window</code></td><td><code>bool</code></td><td><code>false</code></td><td>Open in existing window via IPC (&lt;5ms)</td></tr>
+            <tr><td><code>--reuse</code> / <code>--new-window</code></td><td><code>bool</code></td><td><code>false</code></td><td>Open in existing window via IPC (~15ms)</td></tr>
             <tr><td><code>--topmost</code></td><td><code>bool</code></td><td><code>false</code></td><td>Float window always-on-top</td></tr>
             <tr><td><code>--outline</code> / <code>--files</code></td><td><code>bool</code></td><td><code>false</code></td><td>Open TOC outline or file drawer on launch</td></tr>
             <tr><td><code>--quit-on-esc</code></td><td><code>bool</code></td><td><code>false</code></td><td>Dismiss window on <kbd>Esc</kbd></td></tr>

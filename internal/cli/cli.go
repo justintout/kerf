@@ -115,7 +115,7 @@ func Parse(args []string, errOut io.Writer) (Options, error) {
 	fs.BoolVar(&followFlag, "follow", false, "Auto-scroll to bottom as stdin streams or watched files grow")
 	fs.BoolVar(&opts.Review, "review", false, "Agent human-in-the-loop review mode (Approve / Request Changes + inline block notes -> JSON)")
 	fs.StringVar(&opts.ReviewOut, "review-out", "", "Optional file path to write --review JSON output (in addition to stdout)")
-	fs.BoolVar(&reuseFlag, "reuse", false, "Open in an existing running kerf window via fast IPC (<5ms)")
+	fs.BoolVar(&reuseFlag, "reuse", false, "Open in an existing running kerf window via local IPC (~15ms)")
 	fs.BoolVar(&newWinFlag, "new-window", false, "Force opening a fresh independent window")
 	fs.BoolVar(&topMostFlag, "topmost", false, "Keep window floating above other windows")
 	fs.BoolVar(&outlineFlag, "outline", false, "Open TOC outline panel on launch")
@@ -246,7 +246,7 @@ func BuildSchema() Schema {
 			{Name: "--follow", Type: "bool", Default: "false", Description: "Auto-scroll to latest block as stdin streams or watched files grow"},
 			{Name: "--review", Type: "bool", Default: "false", Description: "Agent review mode: inline block notes + Approve (exit 0) / Request Changes (exit 10) / Dismiss (exit 20) emitting JSON"},
 			{Name: "--review-out", Type: "path", Description: "Write --review JSON result to this file in addition to stdout"},
-			{Name: "--reuse", Type: "bool", Default: "false", Description: "Reuse an existing kerf window over local IPC (<5ms)"},
+			{Name: "--reuse", Type: "bool", Default: "false", Description: "Reuse an existing kerf window over local IPC (~15ms)"},
 			{Name: "--new-window", Type: "bool", Default: "false", Description: "Force a new independent window even if reuse_window=true in config"},
 			{Name: "--topmost", Type: "bool", Default: "false", Description: "Keep window floating always-on-top"},
 			{Name: "--outline", Type: "bool", Default: "false", Description: "Open Table of Contents sidebar on launch"},
@@ -265,7 +265,7 @@ func BuildSchema() Schema {
 			{Command: "llm-stream | kerf - --follow --title=\"Live Stream\"", Purpose: "Stream live Markdown incrementally as tokens arrive with auto-follow"},
 			{Command: "kerf plan.md --review --review-out=/tmp/review.json", Purpose: "Human-in-the-loop agent review returning structured JSON decision + inline line-anchored comments"},
 			{Command: "kerf plan.md --watch --mode=split --anchor=#architecture", Purpose: "Live-watch a file being edited by an agent in split view"},
-			{Command: "kerf summary.md --reuse --topmost --width=760 --height=620", Purpose: "Pop into an existing window in <5ms or launch a compact floating window"},
+			{Command: "kerf summary.md --reuse --topmost --width=760 --height=620", Purpose: "Pop into an existing window in ~15ms or launch a compact floating window"},
 			{Command: "kerf skill", Purpose: "Print the bundled SKILL.md for coding agents"},
 		},
 	}

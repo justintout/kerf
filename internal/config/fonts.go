@@ -15,7 +15,7 @@ const maxResolvedFontFiles = 16
 // (with ~ expansion) and/or a font family name (e.g. "Fira Code", "Inter").
 //
 // When both inputs are empty, ResolveFontFiles returns nil immediately with
-// zero filesystem I/O so default cold-start stays sub-50ms.
+// zero filesystem I/O so default cold-start avoids the OS font-scan stall.
 func ResolveFontFiles(pathOrGlob, familyName string) []string {
 	pathOrGlob = strings.TrimSpace(pathOrGlob)
 	familyName = strings.TrimSpace(familyName)

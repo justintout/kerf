@@ -203,8 +203,8 @@ sync_split = true`;
 
 Because opening a 3 KB \`README.md\` shouldn't spin up 4 Chromium processes and 512 MB of RAM. **kerf** is a single native Go + [Gio](https://gioui.org) binary that draws Markdown straight onto your GPU (Metal, Direct3D, or Wayland/Vulkan).
 
-- [x] Sub-50ms cold start (embedded Go fonts, zero OS font scan)
-- [x] Warm \`<5ms\` tab reuse via \`kerf notes.md --reuse\`
+- [x] ~150ms cold start to Frame 1 (embedded Go fonts, zero OS font scan)
+- [x] Warm \`~15ms\` tab reuse via \`kerf notes.md --reuse\`
 - [x] Pure-Go GPU Mermaid diagrams (zero headless browsers!)
 - [x] Human-in-the-loop \`--review\` mode for coding agents
 - [ ] Click me! In the real app this flips ONE byte on disk. Here it mutates Split view live.
@@ -290,7 +290,7 @@ We wrote a Mermaid parser & layout engine from scratch in stdlib Go so you don't
 \`\`\`mermaid
 flowchart LR
   Need[Read 12 lines of MD] --> Choice{Use Electron?}
-  Choice -->|No| Kerf[kerf: 38ms]
+  Choice -->|No| Kerf[kerf: ~150ms]
   Choice -->|Yes| Pain[612 MB RAM]
   Pain -->|regret| Kerf
 \`\`\`
@@ -304,7 +304,7 @@ flowchart LR
     },
 
     "SPEED.md": {
-      tag: "38ms",
+      tag: "~150ms",
       content: `# The Startup Race
 
 When you open a Markdown file, your brain expects it to be there *now* — not after a splash screen, a V8 cold start, and a white flash.
@@ -315,13 +315,13 @@ When you open a Markdown file, your brain expects it to be there *now* — not a
 
 ## How kerf stays absurdly quick
 
-- **Embedded Go fonts (\`text.NoSystemFonts()\`)** — skips the ~350ms OS font-directory scan on startup.
+- **Embedded Go fonts (\`text.NoSystemFonts()\`)** — skips the ~200ms+ OS font-directory scan on startup.
 - **Immediate-mode GPU rendering** — Gio talks straight to Metal, Direct3D, or Wayland/Vulkan with zero DOM or WebView layer.
 - **Async Chroma + image decode** — Frame 1 paints prose immediately while syntax colors and local PNG/WebP/GIF images stream in behind it.
-- **Warm \`<5ms\` IPC (\`--reuse\`)** — hands new tabs to your already-open window over a Unix socket (Linux/macOS) or authenticated loopback (Windows).
+- **Warm \`~15ms\` IPC (\`--reuse\`)** — hands new tabs to your already-open window over a Unix socket (Linux/macOS) or authenticated loopback (Windows).
 
 \`\`\`bash
-# Open instantly in your existing kerf window (<5ms)
+# Open in your existing kerf window (~15ms CLI, ~2ms socket IPC)
 kerf architecture.md --reuse --anchor=#pipeline
 \`\`\``,
     },
@@ -1180,8 +1180,8 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
           </div>
           <div class="widget-body">
             <div class="race-list">
-              <div class="race-row"><div class="race-name">kerf --reuse</div><div class="race-track"><div class="race-fill warm" data-rb="warm"></div></div><div class="race-ms" data-rt="warm">4 ms</div></div>
-              <div class="race-row"><div class="race-name">kerf (cold)</div><div class="race-track"><div class="race-fill cold" data-rb="cold"></div></div><div class="race-ms" data-rt="cold">38 ms</div></div>
+              <div class="race-row"><div class="race-name">kerf --reuse</div><div class="race-track"><div class="race-fill warm" data-rb="warm"></div></div><div class="race-ms" data-rt="warm">15 ms</div></div>
+              <div class="race-row"><div class="race-name">kerf (cold)</div><div class="race-track"><div class="race-fill cold" data-rb="cold"></div></div><div class="race-ms" data-rt="cold">150 ms</div></div>
               <div class="race-row"><div class="race-name">WebView app</div><div class="race-track"><div class="race-fill web" data-rb="web"></div></div><div class="race-ms" data-rt="web">340 ms</div></div>
               <div class="race-row"><div class="race-name">Electron app</div><div class="race-track"><div class="race-fill elec" data-rb="elec"></div></div><div class="race-ms" data-rt="elec">950 ms</div></div>
             </div>
@@ -1189,8 +1189,8 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
         `;
         const run = () => {
           const tracks = [
-            { k: "warm", ms: 4, done: "4ms · done before your finger lifted" },
-            { k: "cold", ms: 38, done: "38ms · GPU Frame 1 painted" },
+            { k: "warm", ms: 15, done: "~15ms · done before your finger lifted" },
+            { k: "cold", ms: 150, done: "~150ms · GPU Frame 1 painted" },
             { k: "web", ms: 340, done: "340ms · waking up WebKit" },
             { k: "elec", ms: 950, done: "950ms · finally rendered 3 lines" },
           ];
@@ -1261,8 +1261,8 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
       if (name === "mermaid-lab") {
         const presets = {
           ram: `pie\n  title Where an Electron MD viewer puts your RAM\n  "Chromium" : 68\n  "V8 Heap" : 21\n  "Regret" : 10\n  "Your 2KB README" : 1`,
-          seq: `sequenceDiagram\n  Agent->>Kerf: kerf plan.md --review\n  Kerf->>Human: GPU Frame 1 (38ms)\n  Human->>Kerf: "needs tests" + Request Changes\n  Kerf-->>Agent: exit 10 + JSON`,
-          flow: `flowchart LR\n  MD[Markdown] --> IR[Source IR]\n  IR --> GPU[Gio GPU]\n  GPU --> Fast(Frame 1 <50ms)\n  IR --> Rev{--review?}\n  Rev -->|JSON| Bot[Agent]`,
+          seq: `sequenceDiagram\n  Agent->>Kerf: kerf plan.md --review\n  Kerf->>Human: GPU Frame 1 (~150ms)\n  Human->>Kerf: "needs tests" + Request Changes\n  Kerf-->>Agent: exit 10 + JSON`,
+          flow: `flowchart LR\n  MD[Markdown] --> IR[Source IR]\n  IR --> GPU[Gio GPU]\n  GPU --> Fast(Frame 1 ~150ms)\n  IR --> Rev{--review?}\n  Rev -->|JSON| Bot[Agent]`,
         };
         const box = document.createElement("div");
         box.className = "widget-box";

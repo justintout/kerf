@@ -22,7 +22,7 @@ If `kerf` is not on `PATH` on macOS, try `/Applications/Kerf.app/Contents/MacOS/
 A normal `kerf` invocation stays open until the user closes the window unless `--reuse` hands off to an existing instance. When you only want to display a file and keep working, use `--reuse` or launch it in the background.
 
 ```bash
-# Single file (reuses an existing kerf window in <5ms if one is open)
+# Single file (reuses an existing kerf window in ~15ms if one is open)
 kerf README.md --reuse
 
 # Multiple files as tabs, or a whole folder with the file drawer
