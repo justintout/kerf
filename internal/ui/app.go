@@ -74,6 +74,7 @@ type App struct {
 	paletteList     widget.List
 	helpList        widget.List
 	rawEditor       widget.Editor
+	rawNeedFocus    bool
 	rawDocID        string
 	lastSyncedBlock int
 
@@ -289,7 +290,15 @@ func (a *App) startBackgroundServices() {
 				a.post(func() {
 					switch evCopy.Kind {
 					case watch.KindConfig:
+						if t, ok := a.lastSelfSave[evCopy.Path]; ok && time.Since(t) < 600*time.Millisecond {
+							return
+						}
 						a.reloadConfig()
+						if tab := a.ws.FindTabByPath(evCopy.Path); tab != nil && !tab.Dirty {
+							if _, ok, err := a.ws.ReloadFile(evCopy.Path); err == nil && ok {
+								a.rawDocID = ""
+							}
+						}
 					case watch.KindFile:
 						if a.cfg.Behavior.Watch {
 							if t, ok := a.lastSelfSave[evCopy.Path]; ok && time.Since(t) < 600*time.Millisecond {
@@ -476,17 +485,42 @@ func (a *App) promptOpenFolder() {
 	}()
 }
 
+func (a *App) activeConfigPath() string {
+	p := a.opts.ConfigPath
+	if p == "" {
+		p = config.DefaultPath()
+	}
+	if abs, err := filepath.Abs(p); err == nil {
+		return abs
+	}
+	return filepath.Clean(p)
+}
+
+func (a *App) isConfigPath(p string) bool {
+	if p == "" {
+		return false
+	}
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		abs = filepath.Clean(p)
+	}
+	return abs == a.activeConfigPath()
+}
+
 func (a *App) openConfigInEditor() {
 	path, err := platform.EnsureConfigFile(a.opts.ConfigPath)
 	if err != nil {
 		a.notify("Config error: " + err.Error())
 		return
 	}
+	a.opts.ConfigPath = path
 	if a.watcher != nil {
 		_ = a.watcher.WatchFile(path, watch.KindConfig)
 	}
-	platform.OpenInSystem(path)
-	a.notify("Opened " + filepath.Base(path))
+	a.openFileTab(path)
+	a.mode = config.ModeRaw
+	a.rawNeedFocus = true
+	a.notify("Editing " + filepath.Base(path) + " (" + modLabel() + "S to save)")
 }
 
 func (a *App) installCLI() {
@@ -852,6 +886,10 @@ func (a *App) saveActiveDoc() {
 	a.lastSelfSave[d.Path] = time.Now()
 	a.rawDocID = rawDocKey(d)
 	a.updateWindowTitle("")
+	if a.isConfigPath(d.Path) {
+		a.reloadConfig()
+		return
+	}
 	a.notify("Saved " + d.DisplayName())
 }
 
@@ -894,13 +932,25 @@ func (a *App) promptSaveAs() {
 }
 
 func (a *App) reloadConfig() {
-	cfg, err := config.Load(a.opts.ConfigPath)
+	cfg, err := config.Load(a.activeConfigPath())
 	if err != nil {
+		a.notify("Config error: " + err.Error())
 		return
 	}
+	prev := a.cfg
 	a.cfg = cfg
+	a.defaultSize = cfg.Typography.FontSize
 	a.theme = cfg.ActiveTheme()
 	a.fonts = NewFontSet(cfg.Typography)
+	if cfg.Layout.Chrome != prev.Layout.Chrome {
+		a.chrome = cfg.Layout.Chrome
+	}
+	if cfg.Layout.ShowOutline != prev.Layout.ShowOutline {
+		a.showOutline = cfg.Layout.ShowOutline
+	}
+	if cfg.Layout.ShowFileDrawer != prev.Layout.ShowFileDrawer {
+		a.showFiles = cfg.Layout.ShowFileDrawer
+	}
 	a.notify("Config reloaded")
 }
 
@@ -909,6 +959,10 @@ func (a *App) watchActivePaths() {
 		return
 	}
 	for _, p := range a.ws.WatchPaths() {
+		if a.isConfigPath(p) {
+			_ = a.watcher.WatchFile(p, watch.KindConfig)
+			continue
+		}
 		_ = a.watcher.WatchFile(p, watch.KindFile)
 	}
 }

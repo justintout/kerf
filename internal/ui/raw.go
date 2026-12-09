@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"gioui.org/font"
+	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -51,6 +52,10 @@ func (a *App) layoutRawView(gtx layout.Context, d *doc.Document) layout.Dimensio
 	// Allow live editing in Raw and Split views (stay read-only only while stdin is actively streaming).
 	a.rawEditor.ReadOnly = a.streaming
 	a.rawEditor.LineHeight = unit.Sp(cfg.Typography.CodeFontSize * 1.52)
+	if a.rawNeedFocus {
+		gtx.Execute(key.FocusCmd{Tag: &a.rawEditor})
+		a.rawNeedFocus = false
+	}
 
 	edited := false
 	for {
