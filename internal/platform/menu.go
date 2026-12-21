@@ -27,6 +27,7 @@ const (
 	ActionSave
 	ActionSaveAs
 	ActionInstallCLI
+	ActionNewWindow
 )
 
 // MenuEvent carries a dispatched platform menu action and optional string argument

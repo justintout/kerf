@@ -21,6 +21,8 @@ import (
 
 func (a *App) layoutTopBar(gtx layout.Context) layout.Dimensions {
 	if a.chrome == config.ChromeZen {
+		a.tabStripRect = image.Rectangle{}
+		a.tabHitBoxes = a.tabHitBoxes[:0]
 		return layout.Dimensions{}
 	}
 	th := a.theme
@@ -41,21 +43,27 @@ func (a *App) layoutTopBar(gtx layout.Context) layout.Dimensions {
 		Max: image.Pt(fullW, barH),
 	}
 
+	tabStripX := gtx.Dp(8)
+
 	layout.Inset{Left: unit.Dp(8), Right: unit.Dp(10)}.Layout(barGtx, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min.Y = 0
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 			// Left: Vector hamburger App Menu button
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return a.hamburgerButton(gtx, &a.btnAppMenu, a.appMenuOpen)
+				d := a.hamburgerButton(gtx, &a.btnAppMenu, a.appMenuOpen)
+				tabStripX += d.Size.X
+				return d
 			}),
 			// File drawer toggle (only in full chrome when directory/multiple files exist)
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				if minimal || (len(a.ws.Files) == 0 && len(a.ws.Tabs) <= 1) {
 					return layout.Dimensions{}
 				}
-				return layout.Inset{Left: unit.Dp(4)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				d := layout.Inset{Left: unit.Dp(4)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					return a.toolbarButton(gtx, &a.btnFiles, "Files", a.showFiles)
 				})
+				tabStripX += d.Size.X
+				return d
 			}),
 			// Middle: Flush IDE tab strip with hugging '+' button as the trailing item
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -67,10 +75,15 @@ func (a *App) layoutTopBar(gtx layout.Context) layout.Dimensions {
 					itemCount++
 				}
 				return layout.Inset{Left: unit.Dp(6), Right: unit.Dp(10)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					stripOriginX := tabStripX + gtx.Dp(6)
 					tgtx := gtx
 					tgtx.Constraints.Min.Y = tabAreaH
 					tgtx.Constraints.Max.Y = tabAreaH
-					return a.tabList.Layout(tgtx, itemCount, func(gtx layout.Context, i int) layout.Dimensions {
+					a.tabStripRect = image.Rect(stripOriginX, 0, stripOriginX+tgtx.Constraints.Max.X, barH)
+
+					tabWidths := make(map[int]int, len(a.ws.Tabs))
+					tabHasClose := make(map[int]bool, len(a.ws.Tabs))
+					dims := a.tabList.Layout(tgtx, itemCount, func(gtx layout.Context, i int) layout.Dimensions {
 						// Trailing '+' open-file button hugs the last tab directly.
 						if i == len(a.ws.Tabs) {
 							return layout.Inset{Top: unit.Dp(6), Left: unit.Dp(4)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -82,8 +95,42 @@ func (a *App) layoutTopBar(gtx layout.Context) layout.Dimensions {
 								})
 							})
 						}
-						return a.layoutFlushTab(gtx, i, tabTop, tabH, minimal)
+						if i < 0 || i >= len(a.ws.Tabs) {
+							return layout.Dimensions{}
+						}
+						td := a.layoutFlushTab(gtx, i, tabTop, tabH, minimal)
+						tabWidths[i] = td.Size.X
+						tabHasClose[i] = !minimal && len(a.ws.Tabs) > 1
+						return td
 					})
+
+					// Reconstruct exact window-space tab hit boxes from final widget.List scroll state.
+					a.tabHitBoxes = a.tabHitBoxes[:0]
+					curX := stripOriginX - a.tabList.Position.Offset
+					first := a.tabList.Position.First
+					end := min(len(a.ws.Tabs), first+a.tabList.Position.Count)
+					rightGap := gtx.Dp(2)
+					closePadR := gtx.Dp(8)
+					closeHitW := gtx.Dp(20)
+					for idx := first; idx < end; idx++ {
+						w := tabWidths[idx]
+						if w <= 0 {
+							continue
+						}
+						bodyRight := curX + max(1, w-rightGap)
+						tabR := image.Rect(curX, tabTop, bodyRight, barH)
+						var closeR image.Rectangle
+						if tabHasClose[idx] {
+							closeR = image.Rect(max(curX, bodyRight-closePadR-closeHitW), tabTop, bodyRight-closePadR+gtx.Dp(4), barH)
+						}
+						a.tabHitBoxes = append(a.tabHitBoxes, tabHitBox{
+							Index:     idx,
+							Rect:      tabR,
+							CloseRect: closeR,
+						})
+						curX += w
+					}
+					return dims
 				})
 			}),
 			// Save button (shown whenever the active document has unsaved edits)
@@ -136,12 +183,13 @@ func (a *App) layoutFlushTab(gtx layout.Context, i, tabTop, tabH int, minimal bo
 	clk := a.tabClick(i)
 	closeClk := a.tabCloseClick(i)
 
-	if clk.Clicked(gtx) {
+	if clk.Clicked(gtx) && !a.tabDrag.active {
 		a.selectTab(i)
 	}
 	if !minimal && len(a.ws.Tabs) > 1 && closeClk.Clicked(gtx) {
 		a.ws.CloseTab(i)
 		a.rawDocID = ""
+		a.updateWindowTitle("")
 		a.refreshSearch()
 		return layout.Dimensions{}
 	}
@@ -155,38 +203,54 @@ func (a *App) layoutFlushTab(gtx layout.Context, i, tabTop, tabH int, minimal bo
 		tgtx.Constraints.Min = image.Pt(0, tabH)
 		tgtx.Constraints.Max.Y = tabH
 
-		d := layout.Inset{Top: unit.Dp(1), Left: unit.Dp(12), Right: unit.Dp(10)}.Layout(tgtx, func(gtx layout.Context) layout.Dimensions {
+		rightPad := unit.Dp(10)
+		if !showClose {
+			rightPad = unit.Dp(12)
+		}
+		d := layout.Inset{Top: unit.Dp(1), Right: rightPad}.Layout(tgtx, func(gtx layout.Context) layout.Dimensions {
 			return layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints.Min = image.Point{}
 				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						if !tab.Dirty {
-							return layout.Dimensions{}
-						}
-						return layout.Inset{Right: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-							sz := gtx.Dp(6)
-							drawCircle(gtx.Ops, f32.Pt(float32(sz)/2, float32(sz)/2), float32(sz)/2, th.Accent, color.NRGBA{}, 0)
-							return layout.Dimensions{Size: image.Pt(sz, sz)}
-						})
-					}),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						fg := th.FgMuted
-						w := font.Medium
-						if active {
-							fg = th.FgHeading
-							w = font.SemiBold
-						} else if hovered {
-							fg = th.Fg
-						}
-						// Cap tab filename width so long filenames truncate with an ellipsis
-						// instead of pushing close/add buttons or right-side controls off-screen.
-						lgtx := gtx
-						lgtx.Constraints.Max.X = gtx.Dp(180)
-						return clk.Layout(lgtx, func(gtx layout.Context) layout.Dimensions {
+						cgtx := gtx
+						cgtx.Constraints.Min.Y = tabH - gtx.Dp(1)
+						cgtx.Constraints.Max.Y = tabH - gtx.Dp(1)
+						return clk.Layout(cgtx, func(gtx layout.Context) layout.Dimensions {
 							semantic.Button.Add(gtx.Ops)
 							semantic.LabelOp("Tab " + tab.DisplayName()).Add(gtx.Ops)
 							semantic.SelectedOp(active).Add(gtx.Ops)
-							return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Body(w, font.Regular), unit.Sp(12), fg, tab.DisplayName())
+							return layout.Inset{Left: unit.Dp(12)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								return layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+									gtx.Constraints.Min = image.Point{}
+									return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
+										layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+											if !tab.Dirty {
+												return layout.Dimensions{}
+											}
+											return layout.Inset{Right: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+												sz := gtx.Dp(6)
+												drawCircle(gtx.Ops, f32.Pt(float32(sz)/2, float32(sz)/2), float32(sz)/2, th.Accent, color.NRGBA{}, 0)
+												return layout.Dimensions{Size: image.Pt(sz, sz)}
+											})
+										}),
+										layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+											fg := th.FgMuted
+											w := font.Medium
+											if active {
+												fg = th.FgHeading
+												w = font.SemiBold
+											} else if hovered {
+												fg = th.Fg
+											}
+											// Cap tab filename width so long filenames truncate with an ellipsis
+											// instead of pushing close/add buttons or right-side controls off-screen.
+											lgtx := gtx
+											lgtx.Constraints.Max.X = gtx.Dp(180)
+											return layoutSingleLineLabel(lgtx, a.fonts, a.fonts.Body(w, font.Regular), unit.Sp(12), fg, tab.DisplayName())
+										}),
+									)
+								})
+							})
 						})
 					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -219,6 +283,10 @@ func (a *App) layoutFlushTab(gtx layout.Context, i, tabTop, tabH int, minimal bo
 		call := m.Stop()
 
 		w, h := d.Size.X, tabH
+		if a.tabDrag.active && tab.ID == a.tabDrag.docID {
+			a.paintDraggedTabSlot(gtx, w, h)
+			return layout.Dimensions{Size: image.Pt(w, h)}
+		}
 		rad := gtx.Dp(7)
 		if active {
 			// Fill top-rounded tab body flush into the document canvas below.

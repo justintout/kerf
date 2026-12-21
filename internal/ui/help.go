@@ -23,6 +23,7 @@ func buildShortcutRows() []shortcutRow {
 	m := modLabel()
 	return []shortcutRow{
 		{Section: "Files & Window"},
+		{Keys: m + "N", Label: "New window"},
 		{Keys: m + "O", Label: "Open Markdown file(s)"},
 		{Keys: m + "Shift+O", Label: "Open folder in file drawer"},
 		{Keys: m + "S", Label: "Save edits to disk"},

@@ -165,6 +165,7 @@ func (a *App) buildAppMenuEntries() []menuEntry {
 		cliLabel = "Reinstall CLI Command…"
 	}
 	return []menuEntry{
+		{Label: "New Window", Shortcut: m + "N", Run: func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionNewWindow}) }},
 		{Label: "Open File…", Shortcut: m + "O", Run: func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenFiles}) }},
 		{Label: "Open Folder…", Shortcut: m + "Shift+O", Run: func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenFolder}) }},
 		{Label: "Save", Shortcut: m + "S", Run: func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionSave}) }},

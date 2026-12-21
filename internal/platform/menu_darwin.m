@@ -59,6 +59,7 @@ void installMacMenuBar(const char **themes, int themeCount) {
         NSMenuItem *fileItem = [[NSMenuItem alloc] init];
         [menubar addItem:fileItem];
         NSMenu *fileMenu = [[NSMenu alloc] initWithTitle:@"File"];
+        addActionItem(fileMenu, @"New Window", @"n", NSEventModifierFlagCommand, 22, nil);
         addActionItem(fileMenu, @"Open File…", @"o", NSEventModifierFlagCommand, 1, nil);
         addActionItem(fileMenu, @"Open Folder…", @"o", NSEventModifierFlagCommand | NSEventModifierFlagShift, 2, nil);
         [fileMenu addItem:[NSMenuItem separatorItem]];
