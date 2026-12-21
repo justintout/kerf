@@ -91,7 +91,7 @@ type reviewState struct {
 }
 
 func newReviewState(enabled bool) *reviewState {
-	return &reviewState{
+	rs := &reviewState{
 		enabled:      enabled,
 		decision:     DecisionDismissed,
 		comments:     make(map[int]*ReviewComment),
@@ -99,6 +99,9 @@ func newReviewState(enabled bool) *reviewState {
 		addClicks:    make(map[int]*widget.Clickable),
 		delClicks:    make(map[int]*widget.Clickable),
 	}
+	rs.editInput.SingleLine = false
+	rs.editInput.Submit = true
+	return rs
 }
 
 func (r *reviewState) addBtn(blockID int) *widget.Clickable {
@@ -121,8 +124,12 @@ func (r *reviewState) delBtn(blockID int) *widget.Clickable {
 
 func (r *reviewState) startEditing(blk doc.Block) {
 	r.editingBlock = blk.ID
+	r.editInput.SingleLine = false
+	r.editInput.Submit = true
 	if existing, ok := r.comments[blk.ID]; ok {
 		r.editInput.SetText(existing.Comment)
+		end := r.editInput.Len()
+		r.editInput.SetCaret(end, end)
 	} else {
 		r.editInput.SetText("")
 	}
@@ -197,8 +204,9 @@ func (a *App) layoutBlockReviewExtras(gtx layout.Context, blk doc.Block, colW in
 	}
 
 	if isEditing {
-		rs.editInput.SingleLine = true
+		rs.editInput.SingleLine = false
 		rs.editInput.Submit = true
+		rs.editInput.LineHeight = unit.Sp(18)
 		if rs.needFocus {
 			gtx.Execute(key.FocusCmd{Tag: &rs.editInput})
 			rs.needFocus = false
@@ -222,20 +230,30 @@ func (a *App) layoutBlockReviewExtras(gtx layout.Context, blk doc.Block, colW in
 			return layout.Dimensions{}
 		}
 
-		// Inline comment editor card
+		// Inline multi-line comment editor card (wraps downward; Enter saves, Shift+Enter inserts newline).
 		return layout.Inset{Top: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			gtx.Constraints.Min.X = colW
+			gtx.Constraints.Min = image.Pt(colW, 0)
 			gtx.Constraints.Max.X = colW
 			m := op.Record(gtx.Ops)
 			d := layout.Inset{Top: unit.Dp(8), Bottom: unit.Dp(8), Left: unit.Dp(10), Right: unit.Dp(10)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
+				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Start}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return layout.Inset{Right: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Top: unit.Dp(5), Right: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 							return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Mono(font.Bold, font.Regular), unit.Sp(10.5), th.Warning, fmt.Sprintf("L%d", blk.StartLine))
 						})
 					}),
 					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-						return rs.editInput.Layout(gtx, a.fonts.Shaper, a.fonts.Body(font.Normal, font.Regular), unit.Sp(12.5), colorOp(gtx.Ops, th.Fg), colorOp(gtx.Ops, th.BgSelected))
+						return layout.Inset{Top: unit.Dp(3)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							egtx := gtx
+							egtx.Constraints.Min.Y = gtx.Dp(20)
+							egtx.Constraints.Max.Y = gtx.Dp(240)
+							if rs.editInput.Len() == 0 {
+								pgtx := egtx
+								pgtx.Constraints.Min = image.Point{}
+								layoutSingleLineLabel(pgtx, a.fonts, a.fonts.Body(font.Normal, font.Italic), unit.Sp(12), config.WithAlpha(th.FgMuted, 145), "Add note… (Shift+Enter for newline)")
+							}
+							return rs.editInput.Layout(egtx, a.fonts.Shaper, a.fonts.Body(font.Normal, font.Regular), unit.Sp(12.5), colorOp(gtx.Ops, th.Fg), colorOp(gtx.Ops, th.BgSelected))
+						})
 					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -261,18 +279,22 @@ func (a *App) layoutBlockReviewExtras(gtx layout.Context, blk doc.Block, colW in
 	if hasComment {
 		// Saved comment card anchored beneath block
 		return layout.Inset{Top: unit.Dp(5)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			gtx.Constraints.Min.X = colW
+			gtx.Constraints.Min = image.Pt(colW, 0)
 			gtx.Constraints.Max.X = colW
 			m := op.Record(gtx.Ops)
 			d := layout.Inset{Top: unit.Dp(6), Bottom: unit.Dp(6), Left: unit.Dp(12), Right: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}.Layout(gtx,
+				return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Start}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return layout.Inset{Right: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Top: unit.Dp(5), Right: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 							return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Mono(font.Bold, font.Regular), unit.Sp(10.5), th.Warning, fmt.Sprintf("NOTE L%d", existing.StartLine))
 						})
 					}),
 					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-						return layoutLabel(gtx, a.fonts, a.fonts.Body(font.Normal, font.Regular), unit.Sp(12), th.Fg, existing.Comment)
+						return layout.Inset{Top: unit.Dp(3)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							return widget.Label{MaxLines: 0, LineHeight: unit.Sp(17.5)}.Layout(
+								gtx, a.fonts.Shaper, a.fonts.Body(font.Normal, font.Regular), unit.Sp(12), existing.Comment, colorOp(gtx.Ops, th.Fg),
+							)
+						})
 					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						return layout.Inset{Left: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {

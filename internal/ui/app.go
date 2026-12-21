@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"gioui.org/app"
@@ -144,6 +145,19 @@ type App struct {
 	shouldClose        bool
 	dialogOpen         bool
 	cliInstalled       bool
+
+	// Multi-window coordination & draggable tab state
+	mgr          *WindowManager
+	winID        string
+	geoMu        sync.RWMutex
+	nativeHandle nativeWindowHandle
+	cachedBounds screenRect
+	pendingPos   *screenPoint
+
+	tabStripRect image.Rectangle
+	tabHitBoxes  []tabHitBox
+	tabDrag      tabDragState
+	extDrop      externalDropHover
 }
 
 // NewApp creates the immediate-mode UI shell ready to paint Frame 1 immediately.
@@ -225,6 +239,41 @@ func (a *App) Run() error {
 		switch e := a.window.Event().(type) {
 		case app.DestroyEvent:
 			return e.Err
+		case app.ViewEvent:
+			h := captureViewHandle(e)
+			var movePos *screenPoint
+			a.geoMu.Lock()
+			a.nativeHandle = h
+			if h.valid && a.pendingPos != nil {
+				p := *a.pendingPos
+				movePos = &p
+				a.pendingPos = nil
+			}
+			a.geoMu.Unlock()
+			if h.valid {
+				a.window.Run(func() {
+					if movePos != nil {
+						platformMoveWindow(h, movePos.X, movePos.Y)
+					}
+					if b := platformQueryWindowBounds(h); b.Valid {
+						a.setCachedBounds(b)
+					}
+				})
+			}
+		case app.ConfigEvent:
+			if e.Config.Focused && a.mgr != nil {
+				a.mgr.setFocused(a)
+			}
+			a.geoMu.RLock()
+			h := a.nativeHandle
+			a.geoMu.RUnlock()
+			if h.valid {
+				a.window.Run(func() {
+					if b := platformQueryWindowBounds(h); b.Valid {
+						a.setCachedBounds(b)
+					}
+				})
+			}
 		case app.FrameEvent:
 			a.drainActions()
 			if a.shouldClose {
@@ -234,6 +283,10 @@ func (a *App) Run() error {
 			gtx := app.NewContext(&ops, e)
 			a.layout(gtx)
 			e.Frame(gtx.Ops)
+			if a.shouldClose {
+				a.window.Perform(system.ActionClose)
+				a.shouldClose = false
+			}
 			if benchFrame1 {
 				os.Exit(0)
 			}
@@ -261,12 +314,14 @@ func (a *App) drainActions() {
 }
 
 func (a *App) startBackgroundServices() {
-	// 1. Native macOS top menu bar (no-op on Linux/Windows)
-	platform.InstallNativeMenu(config.BuiltinThemeNames, func(ev platform.MenuEvent) {
-		a.post(func() {
-			a.dispatchAction(ev)
+	// 1. Native macOS top menu bar (managed by WindowManager when multi-window is active)
+	if a.mgr == nil {
+		platform.InstallNativeMenu(config.BuiltinThemeNames, func(ev platform.MenuEvent) {
+			a.post(func() {
+				a.dispatchAction(ev)
+			})
 		})
-	})
+	}
 	installed := platform.IsCLIInstalled()
 	a.post(func() {
 		a.cliInstalled = installed
@@ -328,8 +383,8 @@ func (a *App) startBackgroundServices() {
 		}()
 	}
 
-	// 3. Single-instance IPC listener (so subsequent --reuse calls open in ~15ms)
-	if a.opts.EnableIPC {
+	// 3. Single-instance IPC listener (managed by WindowManager when multi-window is active)
+	if a.mgr == nil && a.opts.EnableIPC {
 		if srv, err := ipc.Listen(a.opts.IPCAddr, func(req ipc.OpenRequest) {
 			a.post(func() {
 				a.applyIPCRequest(req)
@@ -427,6 +482,10 @@ func (a *App) dispatchAction(ev platform.MenuEvent) {
 		a.promptSaveAs()
 	case platform.ActionInstallCLI:
 		a.installCLI()
+	case platform.ActionNewWindow:
+		if a.mgr != nil {
+			a.mgr.SpawnNewEmptyWindow(a)
+		}
 	}
 }
 
@@ -605,6 +664,8 @@ func (a *App) applyIPCRequest(req ipc.OpenRequest) {
 }
 
 func (a *App) layout(gtx layout.Context) {
+	a.drainActions()
+
 	if a.copyActiveMarkdown {
 		a.copyActiveMarkdown = false
 		if d := a.ws.ActiveDoc(); d != nil {
@@ -676,6 +737,9 @@ func (a *App) layout(gtx layout.Context) {
 	a.handleKeys(gtx)
 	area.Pop()
 
+	// Process tab drag gestures in root window coordinates before laying out chrome.
+	a.handleTabDrag(gtx)
+
 	d := a.ws.ActiveDoc()
 
 	// Track exact styled viewport rect in window coordinates so clicks outside it clear selection.
@@ -745,9 +809,10 @@ func (a *App) layout(gtx layout.Context) {
 	if a.helpOpen {
 		a.layoutHelpOverlay(gtx)
 	}
+	a.layoutTabDragOverlay(gtx)
 
-	// Register root pass-through press monitor AFTER all chrome & overlays so every click
-	// outside styledViewport is guaranteed to unhighlight active document text!
+	// Register root pass-through tab drag monitor and press monitor AFTER all chrome & overlays.
+	a.registerTabDragInput(gtx, fullWin)
 	pArea := clip.Rect(fullWin).Push(gtx.Ops)
 	pass := pointer.PassOp{}.Push(gtx.Ops)
 	event.Op(gtx.Ops, &a.rootPressTag)
@@ -853,6 +918,86 @@ func (a *App) selectTab(idx int) {
 	a.styledList.Position.Offset = 0
 	a.updateWindowTitle("")
 	a.refreshSearch()
+}
+
+func (a *App) receiveTab(d *doc.Document, insertAt int) {
+	if d == nil {
+		return
+	}
+	a.ws.InsertTab(d, insertAt)
+	a.docSel.Clear()
+	a.rawDocID = ""
+	a.styledList.Position.First = 0
+	a.styledList.Position.Offset = 0
+	a.watchActivePaths()
+	a.updateWindowTitle("")
+	a.refreshSearch()
+}
+
+func (a *App) afterTabDetached() {
+	a.docSel.Clear()
+	a.rawDocID = ""
+	a.styledList.Position.First = 0
+	a.styledList.Position.Offset = 0
+	if len(a.ws.Tabs) == 0 {
+		a.shouldClose = true
+		return
+	}
+	a.updateWindowTitle("")
+	a.refreshSearch()
+}
+
+func (a *App) setCachedBounds(r screenRect) {
+	a.geoMu.Lock()
+	a.cachedBounds = r
+	a.geoMu.Unlock()
+}
+
+func (a *App) getCachedBounds() screenRect {
+	a.geoMu.RLock()
+	r := a.cachedBounds
+	a.geoMu.RUnlock()
+	return r
+}
+
+func (a *App) windowInfoSnapshot() (ipc.WindowInfo, bool) {
+	a.geoMu.RLock()
+	h := a.nativeHandle
+	b := a.cachedBounds
+	a.geoMu.RUnlock()
+
+	if h.valid {
+		a.window.Run(func() {
+			if live := platformQueryWindowBounds(h); live.Valid {
+				b = live
+				a.setCachedBounds(live)
+			}
+		})
+	}
+	if !b.Valid {
+		return ipc.WindowInfo{}, false
+	}
+	return ipc.WindowInfo{
+		WindowID:   a.winID,
+		OSWindowID: b.OSWindowID,
+		X:          b.X,
+		Y:          b.Y,
+		W:          b.W,
+		H:          b.H,
+		Scale:      b.Scale,
+		TabBarH:    40,
+		TabCount:   len(a.ws.Tabs),
+	}, true
+}
+
+func (a *App) raiseNativeWindow() {
+	a.geoMu.RLock()
+	h := a.nativeHandle
+	a.geoMu.RUnlock()
+	if h.valid {
+		platformRaiseWindow(h)
+	}
+	a.window.Perform(system.ActionRaise)
 }
 
 func (a *App) cycleTab(delta int) {

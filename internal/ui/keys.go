@@ -85,6 +85,7 @@ func (a *App) handleKeys(gtx layout.Context) {
 				key.Filter{Name: key.NameEscape},
 				key.Filter{Name: "S", Required: key.ModShortcut, Optional: key.ModShift},
 				key.Filter{Name: "O", Required: key.ModShortcut, Optional: key.ModShift},
+				key.Filter{Name: "N", Required: key.ModShortcut},
 				key.Filter{Name: ",", Required: key.ModShortcut},
 				key.Filter{Name: "K", Required: key.ModShortcut},
 				key.Filter{Name: "P", Required: key.ModShortcut},
@@ -136,6 +137,7 @@ func (a *App) handleKeys(gtx layout.Context) {
 			key.Filter{Name: "P", Required: key.ModShortcut},
 			key.Filter{Name: "F", Required: key.ModShortcut},
 			key.Filter{Name: "O", Required: key.ModShortcut, Optional: key.ModShift},
+			key.Filter{Name: "N", Required: key.ModShortcut},
 			key.Filter{Name: "S", Required: key.ModShortcut, Optional: key.ModShift},
 			key.Filter{Name: ",", Required: key.ModShortcut},
 			key.Filter{Name: "W", Required: key.ModShortcut},
@@ -321,7 +323,9 @@ func (a *App) handleKeys(gtx layout.Context) {
 		// 6. Single-key utilitarian / Vim navigation
 		switch ke.Name {
 		case key.NameEscape:
-			if a.docSel.HasSelection() {
+			if a.isDraggingTab() {
+				a.cancelTabDrag()
+			} else if a.docSel.HasSelection() {
 				a.docSel.Clear()
 				gtx.Execute(key.FocusCmd{Tag: &a.rootKeyTag})
 			} else if a.cfg.Behavior.QuitOnEsc {
@@ -446,6 +450,8 @@ func (a *App) handleShortcutKey(ke key.Event) {
 		} else {
 			a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenFiles})
 		}
+	case "N":
+		a.dispatchAction(platform.MenuEvent{Action: platform.ActionNewWindow})
 	case ",":
 		a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenConfig})
 	case "K", "P":

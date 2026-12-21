@@ -5,7 +5,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime/debug"
 	"time"
 
 	"gioui.org/app"
@@ -182,32 +181,32 @@ func main() {
 
 func runWindow(cfg config.Config, ws *doc.Workspace, launchOpts ui.LaunchOptions, opts cli.Options) {
 	a := ui.NewApp(cfg, ws, launchOpts)
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				logCrash(r, debug.Stack())
-				os.Exit(2)
-			}
-		}()
-		if err := a.Run(); err != nil {
-			fmt.Fprintf(os.Stderr, "kerf: %v\n", err)
-			os.Exit(1)
-		}
-		if opts.Review {
-			res := a.ReviewResult()
-			if err := res.WriteJSON(opts.ReviewOut); err != nil {
-				fmt.Fprintf(os.Stderr, "kerf: review output error: %v\n", err)
+	mgr := ui.NewWindowManager(
+		launchOpts.EnableIPC,
+		launchOpts.IPCAddr,
+		logCrash,
+		func(runErr error) {
+			if runErr != nil {
+				fmt.Fprintf(os.Stderr, "kerf: %v\n", runErr)
 				os.Exit(1)
 			}
-			os.Exit(res.ExitCode())
-		}
-		os.Exit(0)
-	}()
+			if opts.Review {
+				res := a.ReviewResult()
+				if err := res.WriteJSON(opts.ReviewOut); err != nil {
+					fmt.Fprintf(os.Stderr, "kerf: review output error: %v\n", err)
+					os.Exit(1)
+				}
+				os.Exit(res.ExitCode())
+			}
+			os.Exit(0)
+		},
+	)
+	mgr.StartWindow(a)
 
 	// app.Events replaces app.Main() and must run on the main goroutine.
 	for ev := range app.Events {
 		if ue, ok := ev.(app.URLEvent); ok && ue.URL != nil {
-			a.OpenURL(ue.URL)
+			mgr.OpenURL(ue.URL)
 		}
 	}
 }

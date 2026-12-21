@@ -114,13 +114,85 @@ func (w *Workspace) OpenVirtual(id, title string, src []byte) *Document {
 
 // CloseTab closes the tab at index idx.
 func (w *Workspace) CloseTab(idx int) {
+	w.DetachTab(idx)
+}
+
+// DetachTab removes and returns the tab at index idx, keeping the active tab consistent.
+func (w *Workspace) DetachTab(idx int) (*Document, bool) {
 	if idx < 0 || idx >= len(w.Tabs) {
-		return
+		return nil, false
 	}
+	d := w.Tabs[idx]
 	w.Tabs = append(w.Tabs[:idx], w.Tabs[idx+1:]...)
-	if w.Active >= len(w.Tabs) {
-		w.Active = max(0, len(w.Tabs)-1)
+	if len(w.Tabs) == 0 {
+		w.Active = 0
+	} else if idx < w.Active {
+		w.Active--
+	} else if w.Active >= len(w.Tabs) {
+		w.Active = len(w.Tabs) - 1
 	}
+	return d, true
+}
+
+// MoveTab moves the tab at index from to index to, keeping the active document active.
+func (w *Workspace) MoveTab(from, to int) bool {
+	n := len(w.Tabs)
+	if from < 0 || from >= n || n <= 1 {
+		return false
+	}
+	if to < 0 {
+		to = 0
+	}
+	if to >= n {
+		to = n - 1
+	}
+	if from == to {
+		return false
+	}
+	tab := w.Tabs[from]
+	if from < to {
+		copy(w.Tabs[from:to], w.Tabs[from+1:to+1])
+	} else {
+		copy(w.Tabs[to+1:from+1], w.Tabs[to:from])
+	}
+	w.Tabs[to] = tab
+
+	switch {
+	case w.Active == from:
+		w.Active = to
+	case from < w.Active && w.Active <= to:
+		w.Active--
+	case to <= w.Active && w.Active < from:
+		w.Active++
+	}
+	return true
+}
+
+// InsertTab inserts d at index idx (or appends if idx < 0 or >= len(Tabs)) and activates it.
+// If a tab with the same ID is already open, it is updated and moved to idx rather than duplicated.
+func (w *Workspace) InsertTab(d *Document, idx int) int {
+	if d == nil {
+		return -1
+	}
+	for i, tab := range w.Tabs {
+		if tab.ID == d.ID {
+			w.Tabs[i] = d
+			w.Active = i
+			if idx < 0 || idx >= len(w.Tabs) {
+				idx = len(w.Tabs) - 1
+			}
+			w.MoveTab(i, idx)
+			return w.Active
+		}
+	}
+	if idx < 0 || idx > len(w.Tabs) {
+		idx = len(w.Tabs)
+	}
+	w.Tabs = append(w.Tabs, nil)
+	copy(w.Tabs[idx+1:], w.Tabs[idx:])
+	w.Tabs[idx] = d
+	w.Active = idx
+	return idx
 }
 
 // ActiveDoc returns the currently active Document, or nil if no tabs are open.

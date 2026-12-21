@@ -41,6 +41,7 @@ func (a *App) buildPaletteItems(query string) []paletteItem {
 		})
 	}
 
+	add("File", "New Window", modLabel()+"N", func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionNewWindow}) })
 	add("File", "Open File…", modLabel()+"O", func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenFiles}) })
 	add("File", "Open Folder…", modLabel()+"Shift+O", func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenFolder}) })
 	add("File", "Save Document", modLabel()+"S", func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionSave}) })

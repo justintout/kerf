@@ -183,6 +183,51 @@ func TestUpdateContentAndAtomicSave(t *testing.T) {
 	}
 }
 
+func TestWorkspaceTabMoveDetachInsert(t *testing.T) {
+	ws := NewWorkspace()
+	a := ws.OpenVirtual("a", "a.md", []byte("# A"))
+	b := ws.OpenVirtual("b", "b.md", []byte("# B"))
+	c := ws.OpenVirtual("c", "c.md", []byte("# C"))
+	ws.Active = 0 // a is active
+
+	// Move active tab 0 -> 2: order [b, c, a], active=2
+	if !ws.MoveTab(0, 2) {
+		t.Fatalf("expected MoveTab(0,2) to return true")
+	}
+	if ws.Tabs[0] != b || ws.Tabs[1] != c || ws.Tabs[2] != a || ws.Active != 2 {
+		t.Fatalf("unexpected state after MoveTab(0,2): active=%d tabs=%v", ws.Active, ws.Tabs)
+	}
+
+	// Move non-active tab 1 (c) -> 0: order [c, b, a], active stays on a (index 2)
+	if !ws.MoveTab(1, 0) {
+		t.Fatalf("expected MoveTab(1,0) to return true")
+	}
+	if ws.Tabs[0] != c || ws.Tabs[1] != b || ws.Tabs[2] != a || ws.Active != 2 {
+		t.Fatalf("unexpected state after MoveTab(1,0): active=%d", ws.Active)
+	}
+
+	// Detach index 0 (c): order [b, a], active decrements to 1 (still a)
+	detached, ok := ws.DetachTab(0)
+	if !ok || detached != c || len(ws.Tabs) != 2 || ws.Active != 1 {
+		t.Fatalf("unexpected DetachTab(0): ok=%v doc=%v len=%d active=%d", ok, detached, len(ws.Tabs), ws.Active)
+	}
+
+	// Insert into a second workspace at index 0, and verify duplicate ID replaces & moves
+	ws2 := NewWorkspace()
+	d1 := ws2.OpenVirtual("x", "x.md", []byte("# X"))
+	idx := ws2.InsertTab(detached, 0)
+	if idx != 0 || len(ws2.Tabs) != 2 || ws2.Tabs[0] != c || ws2.Tabs[1] != d1 || ws2.Active != 0 {
+		t.Fatalf("unexpected InsertTab at 0: idx=%d len=%d active=%d", idx, len(ws2.Tabs), ws2.Active)
+	}
+
+	updatedC := ParseBytes("c", "", "c.md", []byte("# C edited"))
+	updatedC.Dirty = true
+	idx = ws2.InsertTab(updatedC, 1)
+	if idx != 1 || len(ws2.Tabs) != 2 || ws2.Tabs[1] != updatedC || !ws2.Tabs[1].Dirty || ws2.Active != 1 {
+		t.Fatalf("expected duplicate InsertTab to replace and move to 1: idx=%d len=%d active=%d", idx, len(ws2.Tabs), ws2.Active)
+	}
+}
+
 func BenchmarkParseTypicalDocument(b *testing.B) {
 	src := []byte(strings.Repeat(sampleMD+"\n", 8))
 	b.ResetTimer()
