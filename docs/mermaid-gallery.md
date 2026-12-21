@@ -1,18 +1,18 @@
 # Kerf Mermaid Gallery
 
-Every diagram below is parsed, laid out, and drawn directly on the GPU in pure Go with zero WebViews or headless browsers. Press `3` for Split view to edit any block live.
+Every diagram below is rendered natively on the GPU with zero WebViews or headless browsers. Press `3` for Split view to edit any block live.
 
 ## 1. Flowchart (Subgraphs & Cylinders)
 
 ```mermaid
 flowchart LR
-    CLI[kerf CLI] --> Router{--reuse?}
-    subgraph storage [Local Runtime]
-        Cfg[(config.toml)]
-        Sock[(IPC Socket)]
+    Client[Web / CLI] --> GW{API Gateway}
+    subgraph backend [Storage]
+        Cache[(Redis)]
+        DB[(Postgres)]
     end
-    Router -->|Yes| Sock
-    Router -->|No| Cfg --> GPU([GPU Frame 1])
+    GW -->|Hit| Cache
+    GW -->|Miss| API[Orders API] --> DB
 ```
 
 ## 2. Sequence Diagram (`alt`, `Note`, Self-Loop)
@@ -24,7 +24,7 @@ sequenceDiagram
     participant H as Human
     Note over A,K: Streams before EOF
     A->>K: kerf plan.md --review
-    K->>K: Layout Frame 1
+    K->>K: Render plan
     alt approved
         H-->>K: Approve (exit 0)
         K-->>A: JSON approved=true
@@ -40,8 +40,8 @@ sequenceDiagram
 stateDiagram-v2
     direction LR
     [*] --> Idle
-    Idle --> Parsing : open file
-    Parsing --> Styled : render
+    Idle --> Open : open file
+    Open --> Styled : render
     Styled --> Editing : press 2 or 3
     Editing --> Styled : Cmd+S
     Styled --> [*] : quit
@@ -50,38 +50,37 @@ stateDiagram-v2
 ## 4. Pie Chart
 
 ```mermaid
-pie title First-Paint Breakdown (ms, macOS)
-    "OS Window + GPU Init" : 93
-    "Frame 1 Layout + Submit" : 20
-    "Go Init + Embedded Fonts" : 15
-    "Read + Goldmark IR" : 1
+pie title First-Paint Breakdown (ms)
+    "Window & GPU Init" : 93
+    "Layout & Draw" : 20
+    "Runtime & Fonts" : 15
+    "Read & Parse" : 1
 ```
 
 ## 5. Entity-Relationship Diagram
 
 ```mermaid
 erDiagram
-    WORKSPACE ||--o{ DOCUMENT : opens
-    DOCUMENT ||--|{ BLOCK : parses_into
-    DOCUMENT }o..o{ IMAGE : embeds
-    WORKSPACE {
-        string root PK
-        int active_tab
+    CUSTOMER ||--o{ ORDER : places
+    ORDER ||--|{ LINE_ITEM : contains
+    PRODUCT ||--o{ LINE_ITEM : referenced_by
+    CUSTOMER {
+        uuid id PK
+        string email UK
     }
-    DOCUMENT {
-        string path PK
-        bool dirty
-        timestamp modified_at
+    ORDER {
+        uuid id PK
+        string status
+        timestamp created_at
     }
-    BLOCK {
-        int id PK
-        string kind
-        int start_line
+    LINE_ITEM {
+        uuid id PK
+        int quantity
+        int unit_cents
     }
-    IMAGE {
-        string src PK
-        int width
-        int height
+    PRODUCT {
+        uuid id PK
+        string sku UK
     }
 ```
 
@@ -90,25 +89,26 @@ erDiagram
 ```mermaid
 classDiagram
     direction LR
-    class LayoutEngine {
+    class Storage {
         <<interface>>
-        +ComputeLayout(d) Layout
+        +Read(key)
+        +Write(key, data)
     }
-    class GraphLayout {
-        -gapX float32
-        +ComputeLayout(d) Layout
+    class LocalDisk {
+        -root string
+        +Read(key)
     }
-    class CardLayout {
-        -cardWidth float32
-        +ComputeLayout(d) Layout
+    class ObjectStore {
+        -bucket string
+        +Read(key)
     }
-    class ScheduleLayout {
-        -chartWidth float32
-        +ComputeLayout(d) Layout
+    class MemoryCache {
+        -maxBytes int
+        +Read(key)
     }
-    LayoutEngine <|.. GraphLayout : flowchart / state
-    LayoutEngine <|.. CardLayout : er / class
-    LayoutEngine <|.. ScheduleLayout : gantt / timeline
+    Storage <|.. LocalDisk : local
+    Storage <|.. ObjectStore : cloud
+    Storage <|.. MemoryCache : cache
 ```
 
 ## 7. Gantt Chart
@@ -117,25 +117,25 @@ classDiagram
 gantt
     title Release Schedule
     dateFormat YYYY-MM-DD
-    section Core
-    Parser & Block IR :done, p1, 2026-01-01, 4d
-    Gio GPU Renderer  :active, r1, after p1, 5d
-    section Diagrams & Ship
-    9 Mermaid Types   :crit, m1, after r1, 4d
-    Signed Release    :milestone, after m1, 0d
+    section Backend
+    API Design    :done, p1, 2026-01-01, 4d
+    Service Build :active, r1, after p1, 5d
+    section Rollout
+    Load Testing  :crit, m1, after r1, 4d
+    Launch        :milestone, after m1, 0d
 ```
 
 ## 8. Timeline
 
 ```mermaid
 timeline
-    title Kerf Milestones
-    section Foundation
-    Week 1 : Goldmark IR : Gio GPU pipeline
-    Week 2 : 6 Themes & TOML : Live file watch
-    section Ecosystem
-    Week 3 : Agent --review : Embedded skill
-    Week 4 : Live editing : 9 Mermaid types
+    title Product Roadmap
+    section Core
+    Q1 : Auth & Billing : CLI Beta
+    Q2 : Team Workspaces : Webhooks
+    section Scale
+    Q3 : Audit Logs : SSO
+    Q4 : Multi-Region : GA
 ```
 
 ## 9. Git Graph
@@ -143,11 +143,11 @@ timeline
 ```mermaid
 gitGraph
     commit id: "init"
-    branch feature/mermaid
-    commit id: "er-class"
-    commit id: "gantt-tl" tag: "v0.2"
+    branch feature/cache
+    commit id: "redis"
+    commit id: "metrics"
     checkout main
-    commit id: "perf-gate"
-    merge feature/mermaid id: "merge"
-    commit id: "release" type: HIGHLIGHT tag: "v1.0"
+    commit id: "hotfix"
+    merge feature/cache id: "merge"
+    commit id: "release" type: HIGHLIGHT tag: "v2.4"
 ```

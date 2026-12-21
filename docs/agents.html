@@ -91,7 +91,7 @@ kerf skill &gt; ~/.claude/skills/kerf/SKILL.md</code></pre>
       </div>
 
       <h2 class="md-h2">Human-in-the-loop <code>--review</code></h2>
-      <p class="md-p">Pop a rendered plan or spec for approval. Humans click any block to attach line-anchored notes, and <code>kerf</code> emits JSON to stdout (plus optional <code>--review-out</code>) and exits with a deterministic code.</p>
+      <p class="md-p">Pop a rendered plan or spec for approval. Humans click any block to attach line-anchored notes (wrapping automatically across lines; <kbd>Shift+Enter</kbd> inserts a newline and <kbd>Enter</kbd> saves), and <code>kerf</code> emits JSON to stdout (plus optional <code>--review-out</code>) and exits with a deterministic code.</p>
 
       <pre class="md-pre"><code># Block until the human approves, requests changes, or dismisses
 kerf plan.md --review --review-out review.json

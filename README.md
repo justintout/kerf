@@ -24,10 +24,10 @@ Or let your coding agent install `kerf` and configure its skill for you — copy
 ## Highlights
 
 - **Native GPU speed (~150ms cold start, ~15ms `--reuse`)**: Immediate-mode Gio rendering on Metal (macOS), Direct3D (Windows), and Wayland/Vulkan/GLES (Linux) with zero Electron or WebView overhead. Pass `--reuse` to open files in an existing window over local IPC.
-- **Full GFM, syntax highlighting & local images**: Headings, tables, GitHub alerts, clickable task checkboxes that flip `[ ]` ↔ `[x]` on disk, async Chroma highlighting for 250+ languages with Copy, PNG/JPEG/GIF/WebP images, and local/web links.
-- **Live editing & in-app config**: Edit Markdown directly in **Raw** or **Split** view with atomic Save (`Ctrl/Cmd+S`) and Save As (`Ctrl/Cmd+Shift+S`). Press `Ctrl/Cmd+,` to edit `config.toml` directly in a tab with live hot-reload and status-bar TOML error feedback.
+- **Full GFM, syntax highlighting & local images**: Headings, tables, GitHub alerts, clickable task checkboxes that flip `[ ]` ↔ `[x]` on disk, async Chroma highlighting for 250+ languages with Copy, PNG/JPEG/animated GIF/WebP images, and local/web links.
+- **Live editing, draggable tabs & in-app config**: Edit Markdown directly in **Raw** or **Split** view with atomic Save (`Ctrl/Cmd+S`) and Save As (`Ctrl/Cmd+Shift+S`). Drag tabs to reorder them in place, move them between windows, or tear them off into a new window (`Ctrl/Cmd+N`). Press `Ctrl/Cmd+,` to edit `config.toml` directly in a tab with live hot-reload and status-bar TOML error feedback.
 - **9 native pure-Go Mermaid diagram types**: Renders `flowchart`, `sequenceDiagram`, `stateDiagram-v2`, `pie`, `erDiagram`, `classDiagram`, `gantt`, `timeline`, and `gitGraph` directly on the GPU with zero headless browser ([mermaid-gallery.md](docs/mermaid-gallery.md)).
-- **Agent-first CLI, live streaming & `--review` gates**: Pipe Markdown from stdin, stream growing output live before EOF (`--follow`), run human-in-the-loop reviews with line-anchored block notes returning JSON and exit codes (`0` approved, `10` changes requested, `20` dismissed), and export the bundled skill with `kerf skill`.
+- **Agent-first CLI, live streaming & `--review` gates**: Pipe Markdown from stdin, stream growing output live before EOF (`--follow`), run human-in-the-loop reviews with wrapping multi-line block notes (`Shift+Enter` for newlines, `Enter` to save) returning JSON and exit codes (`0` approved, `10` changes requested, `20` dismissed), and export the bundled skill with `kerf skill`.
 - **Accessible by default**: 6 built-in themes meeting WCAG 2.1 AA contrast (`>= 4.5:1`), native OS accessibility semantics (VoiceOver, Windows UIA, Linux AT-SPI), and full keyboard navigation across tabs, menus, and overlays.
 
 ---
@@ -96,18 +96,21 @@ Subcommand: `kerf skill` prints the embedded [skills/kerf/SKILL.md](skills/kerf/
 
 | Key | Action |
 | :--- | :--- |
+| `Ctrl/Cmd+N` | Open a new window |
 | `Ctrl/Cmd+O` / `Ctrl/Cmd+Shift+O` | Open Markdown file(s) / Open folder |
 | `Ctrl/Cmd+S` / `Ctrl/Cmd+Shift+S` | Save edits / Save As (Raw & Split views) |
 | `Ctrl/Cmd+,` | Edit `config.toml` directly in kerf (hot-reloads on save) |
 | `Ctrl/Cmd+K` or `Ctrl/Cmd+P` | Command Palette (actions, themes, headings, files) |
 | `1` / `2` / `3` (`Ctrl/Cmd+1/2/3`, `r` cycles) | Switch **Styled** / **Raw** / **Split** view |
 | `Ctrl/Cmd+Shift+[` / `]` or `Ctrl(+Shift)+Tab` | Previous / next open tab |
+| Drag tab | Reorder tabs, move between windows, or tear off a new window |
 | `f` or `Ctrl/Cmd+B` / `o` / `z` | Toggle File Drawer / TOC Outline / Chrome (`Full` → `Minimal` → `Zen`) |
 | `/` or `Ctrl/Cmd+F` | In-document search (`n` / `N` step matches, `Esc` close) |
 | `j` / `k` / `d` / `u` / `g` / `G` | Scroll down / up / half-page / top / bottom |
 | `t` | Open Theme Picker popover (arrow keys + Enter) |
 | `+` / `-` / `0` | Zoom font size in / out / reset |
 | `Ctrl/Cmd+A` / `Ctrl/Cmd+C` | Select all / copy text (Styled view) |
+| `Shift+Enter` / `Enter` | Insert newline / save note inside `--review` note editors |
 | `L` | Toggle live follow auto-scroll |
 | `R` or `Ctrl/Cmd+R` | Reload active document |
 | `Ctrl/Cmd+W` | Close active tab (or window if last tab) |

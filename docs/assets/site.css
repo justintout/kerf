@@ -618,6 +618,10 @@ kbd {
   border-color: var(--border);
 }
 
+.doc-tab[draggable="true"] { cursor: grab; }
+.doc-tab.dragging { opacity: 0.45; cursor: grabbing; }
+.doc-tab.drag-over { box-shadow: inset 2px 0 0 var(--accent); }
+
 .doc-tab .dot-dirty {
   width: 6px;
   height: 6px;
@@ -1168,14 +1172,17 @@ textarea.raw-editor {
   gap: 7px;
 }
 
-.note-popover input {
+.note-popover input,
+.note-popover textarea {
   width: 100%;
   background: var(--bg);
   color: var(--fg-heading);
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 6px 9px;
-  font: 500 0.83rem/1.4 var(--font-sans);
+  padding: 7px 9px;
+  font: 500 0.83rem/1.45 var(--font-sans);
+  resize: vertical;
+  min-height: 54px;
 }
 
 .note-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -1194,8 +1201,9 @@ textarea.raw-editor {
 
 .note-saved-line {
   margin-top: 6px;
-  font: 600 0.78rem/1.4 var(--font-mono);
+  font: 600 0.78rem/1.45 var(--font-mono);
   color: var(--warning);
+  white-space: pre-wrap;
 }
 
 /* ================================================================
@@ -1225,8 +1233,8 @@ textarea.raw-editor {
 
 .video-player {
   width: 100%;
-  max-height: 410px;
-  background: #0d0f13;
+  max-height: 480px;
+  background: #0b0d12;
   display: block;
 }
 

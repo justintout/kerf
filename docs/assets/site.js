@@ -195,25 +195,26 @@ sync_split = true`;
 
 **A Markdown viewer that opens before your finger leaves the Enter key.**
 
-//scribble Wait: you're reading this website inside a fake web clone of kerf. Press 3 to edit this sentence live, t for themes, or close the window to race Electron.
+//scribble Wait: you're reading this website inside a web playground modeled on kerf. Press 3 to edit live, drag any tab to reorder it, press t for themes, or close the window to race Electron.
 
 {{ctas}}
 
 ## Wait, why does this exist?
 
-Because opening a 3 KB \`README.md\` shouldn't spin up 4 Chromium processes and 512 MB of RAM. **kerf** is a single native Go + [Gio](https://gioui.org) binary that draws Markdown straight onto your GPU (Metal, Direct3D, or Wayland/Vulkan).
+Because opening a 3 KB \`README.md\` shouldn't spin up 4 Chromium processes and 512 MB of RAM. **kerf** is a single native binary that draws Markdown straight onto your GPU (Metal, Direct3D, or Wayland/Vulkan).
 
-- [x] ~150ms cold start to Frame 1 (embedded Go fonts, zero OS font scan)
+- [x] ~150ms cold start to first frame, with zero browser or WebView overhead
 - [x] Warm \`~15ms\` tab reuse via \`kerf notes.md --reuse\`
-- [x] Live editing in Raw and Split views with atomic Save (\`Ctrl/Cmd+S\`) and native \`config.toml\` editing (\`Ctrl/Cmd+,\`)
-- [x] 9 pure-Go GPU Mermaid diagram types (zero headless browsers!)
-- [x] Human-in-the-loop \`--review\` mode for coding agents
-- [ ] Click me! In the real app this flips one byte on disk and keeps Raw/Split in sync.
+- [x] Draggable tabs — reorder tabs in place, drag them between windows, or tear off a tab into a new window
+- [x] Live editing in Raw and Split views with Save (\`Ctrl/Cmd+S\`) and in-app \`config.toml\` editing (\`Ctrl/Cmd+,\`)
+- [x] 9 built-in GPU Mermaid diagram types (no headless browser required)
+- [x] Human-in-the-loop \`--review\` mode with wrapping multi-line notes for coding agents
+- [ ] Click me! In the desktop app this updates the file on disk and keeps Raw and Split views in sync.
 
 > [!TIP]
 > Hit **3** (or click **Split** top-right) and literally rewrite this page. Try typing a \`mermaid\` fenced block or a \`- [ ]\` task list. We cannot stop you.
 
-## 30 seconds of the real native app
+## See kerf in action
 
 {{video}}
 
@@ -233,7 +234,7 @@ Because opening a 3 KB \`README.md\` shouldn't spin up 4 Chromium processes and 
       autoReview: true,
       content: `# Agent Plan: Friday 4:55 PM Deploy
 
-//scribble Review mode is ON. Click "+ note" on any block below to roast this agent's plan, then hit Approve (0) or Request Changes (10) up top.
+//scribble Review mode is ON. Click "+ note" on any block below to roast this agent's plan (Shift+Enter adds a newline, Enter saves), then hit Approve (0) or Request Changes (10) up top.
 
 > [!WARNING]
 > **Agent Confidence: 99.4% (suspiciously high).** Reviewing \`kerf plan.md --review --review-out review.json\`.
@@ -241,11 +242,11 @@ Because opening a 3 KB \`README.md\` shouldn't spin up 4 Chromium processes and 
 ## Proposed changes
 
 1. Drop the staging database because it "looked dusty"
-2. Rewrite the Unix socket handler without \`chmod 0600\` so "everyone can collaborate"
+2. Disable TLS certificate checks in production so "staging certs work everywhere"
 3. Roll straight to 100% of production traffic at 4:55 PM on Friday
 
 - [x] Generated 14 diagrams nobody asked for
-- [ ] Actually ran \`go test ./...\`
+- [ ] Actually ran the test suite
 - [ ] Asked a human before deleting prod
 
 ## Live \`--follow\` streaming
@@ -280,7 +281,7 @@ Need the static reference for your agent's context? See [agents.html](agents.htm
       tag: "9 types",
       content: `# Diagrams without a web browser
 
-We wrote a Mermaid parser & layout engine from scratch in stdlib Go so you don't need 140 MB of Chromium just to draw architecture diagrams.
+kerf parses, lays out, and renders Mermaid diagrams natively on your GPU, so you don't need 140 MB of Chromium just to read architecture docs.
 
 //scribble Pick any of the 9 diagram types below, or hit 3 (Split) and edit the mermaid code block live.
 
@@ -296,12 +297,12 @@ flowchart LR
   Pain -->|regret| Kerf
 \`\`\`
 
-## Supported natively in pure Go (9 diagram types)
+## 9 built-in diagram types
 
 - \`flowchart\` / \`graph\` (\`LR\`, \`RL\`, \`TD\`, \`BT\`) with subgraphs, database cylinders \`[(DB)]\`, rounded, stadium, and diamond nodes
 - \`sequenceDiagram\` with actors, \`alt\`/\`opt\`/\`loop\`/\`par\` blocks, \`Note\` boxes, and self-loops
 - \`stateDiagram-v2\` with transitions and start/end markers
-- \`pie\` charts painted straight onto Gio GPU vector paths
+- \`pie\` charts rendered as crisp vector graphics
 - \`erDiagram\` with entity attribute cards (\`PK\`/\`FK\`/\`UK\`) and crow's-foot cardinality
 - \`classDiagram\` with stereotypes, fields, methods, and UML connectors
 - \`gantt\` schedules with sections, \`after\` dependencies, status bars, and milestones
@@ -323,13 +324,13 @@ When you open a Markdown file, your brain expects it to be there *now* — not a
 
 ## How kerf stays absurdly quick
 
-- **Embedded Go fonts (\`text.NoSystemFonts()\`)** — skips the ~200ms+ OS font-directory scan on startup.
-- **Immediate-mode GPU rendering** — Gio talks straight to Metal, Direct3D, or Wayland/Vulkan with zero DOM or WebView layer.
-- **Async Chroma + image decode** — Frame 1 paints prose immediately while syntax colors and local PNG/WebP/GIF images stream in behind it.
-- **Warm \`~15ms\` IPC (\`--reuse\`)** — hands new tabs to your already-open window over a Unix socket (Linux/macOS) or authenticated loopback (Windows).
+- **Bundled fonts** — skips slow OS font-directory scans at launch.
+- **Native GPU rendering** — draws straight to Metal, Direct3D, or Wayland/Vulkan with no browser engine or WebView.
+- **Non-blocking highlighting & images** — Frame 1 paints text immediately while syntax colors and local PNG/JPEG/animated GIF/WebP images finish loading.
+- **Warm \`~15ms\` tab reuse (\`--reuse\`)** — opens new tabs straight into your already-running window without starting a new process.
 
 \`\`\`bash
-# Open in your existing kerf window (~15ms CLI, ~2ms socket IPC)
+# Open in your existing kerf window (~15ms)
 kerf architecture.md --reuse --anchor=#pipeline
 \`\`\``,
     },
@@ -378,10 +379,10 @@ Or let your coding agent install \`kerf\` and wire up its own skill — see [age
 \`\`\`bash
 git clone https://github.com/justintout/kerf.git
 cd kerf
-make build          # Linux Wayland + X11 (needs Gio C dev headers; see README)
-make build-wayland  # Linux pure Wayland-only (-tags nox11)
+make build          # Linux Wayland + X11 (see README for C dev headers)
+make build-wayland  # Linux Wayland-only
 make build-macos    # macOS Kerf.app bundle (current arch)
-make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
+make build-windows  # Windows kerf.exe
 \`\`\`
 
 ## Essential keybindings
@@ -389,12 +390,15 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
 | Key | Action |
 | :--- | :--- |
 | \`Ctrl/Cmd + K\` | Command Palette (actions, themes, headings, files) |
+| \`Ctrl/Cmd + N\` | Open a new window |
+| \`Drag tab\` | Reorder tabs, move between windows, or tear off a new window |
 | \`1\` / \`2\` / \`3\` | Switch **Styled** / **Raw** / **Split** view |
 | \`Ctrl/Cmd + S\` | Save edits (\`Shift+S\` for Save As) |
 | \`Ctrl/Cmd + ,\` | Edit \`config.toml\` directly inside kerf |
 | \`f\` / \`o\` / \`z\` | Toggle File Drawer / TOC Outline / Zen Chrome |
 | \`t\` | Theme Picker popover |
 | \`/\` | In-document search |
+| \`Shift + Enter\` | Insert a newline inside a \`--review\` note (\`Enter\` saves) |
 | \`Ctrl/Cmd + O\` | Native OS file picker |
 | \`?\` | Keyboard shortcuts modal |`,
     },
@@ -1093,6 +1097,8 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
 
     const state = {
       activeFile: "README.md",
+      tabOrder: Object.keys(files),
+      dragTab: null,
       mode: "styled", // styled | raw | split
       chrome: "full", // full | minimal | zen
       reviewOn: false,
@@ -1267,19 +1273,52 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
     }
 
     function renderChrome() {
-      // Tabs
+      // Tabs (draggable to reorder, matching the desktop app)
       tabStrip.innerHTML = "";
-      const names = Object.keys(files);
+      const names = state.tabOrder;
       names.forEach((name, idx) => {
         const active = name === state.activeFile;
         const btn = document.createElement("button");
         btn.className = "doc-tab";
         btn.type = "button";
+        btn.draggable = true;
         btn.setAttribute("role", "tab");
         btn.setAttribute("aria-selected", String(active));
+        btn.title = "Click to view · Drag to reorder";
         btn.tabIndex = active ? 0 : -1;
         btn.innerHTML = `${esc(name)}${files[name].dirty ? '<span class="dot-dirty" title="edited live" aria-label="modified"></span>' : ""}`;
         btn.addEventListener("click", () => openFile(name));
+        btn.addEventListener("dragstart", (e) => {
+          state.dragTab = name;
+          btn.classList.add("dragging");
+          e.dataTransfer.effectAllowed = "move";
+          try { e.dataTransfer.setData("text/plain", name); } catch {}
+        });
+        btn.addEventListener("dragover", (e) => {
+          if (!state.dragTab || state.dragTab === name) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+          btn.classList.add("drag-over");
+        });
+        btn.addEventListener("dragleave", () => btn.classList.remove("drag-over"));
+        btn.addEventListener("drop", (e) => {
+          e.preventDefault();
+          btn.classList.remove("drag-over");
+          const fromName = state.dragTab;
+          if (!fromName || fromName === name) return;
+          const fromIdx = state.tabOrder.indexOf(fromName);
+          const toIdx = state.tabOrder.indexOf(name);
+          if (fromIdx < 0 || toIdx < 0) return;
+          state.tabOrder.splice(fromIdx, 1);
+          state.tabOrder.splice(toIdx, 0, fromName);
+          state.dragTab = null;
+          renderChrome();
+          showToast(`reordered ${fromName}`);
+        });
+        btn.addEventListener("dragend", () => {
+          state.dragTab = null;
+          tabStrip.querySelectorAll(".dragging, .drag-over").forEach((el) => el.classList.remove("dragging", "drag-over"));
+        });
         btn.addEventListener("keydown", (e) => {
           if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
             e.preventDefault();
@@ -1295,7 +1334,8 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
       });
       // Sidebar file list
       fileList.innerHTML = "";
-      for (const [name, f] of Object.entries(files)) {
+      for (const name of state.tabOrder) {
+        const f = files[name];
         const active = name === state.activeFile;
         const btn = document.createElement("button");
         btn.className = `file-item${active ? " active" : ""}`;
@@ -1388,7 +1428,7 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
         } else if (b.type === "mermaid") {
           const box = document.createElement("div");
           box.className = "widget-box";
-          box.innerHTML = `<div class="widget-head"><span>mermaid · pure-Go GPU style</span><span>live SVG</span></div>
+          box.innerHTML = `<div class="widget-head"><span>mermaid</span><span>live preview</span></div>
             <div class="widget-body"><div class="mermaid-svg-host">${renderMermaidSVG(b.code)}</div></div>`;
           wrap.appendChild(box);
         } else if (b.type === "table") {
@@ -1462,11 +1502,11 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
           if (state.openNoteKey === noteKey) {
             const pop = document.createElement("div");
             pop.className = "note-popover";
-            const inp = document.createElement("input");
-            inp.type = "text";
+            const inp = document.createElement("textarea");
+            inp.rows = 2;
             inp.value = existingNote?.comment || "";
             inp.setAttribute("aria-label", `Review note for lines ${b.startLine} to ${b.endLine}`);
-            inp.placeholder = `Attach comment to L${b.startLine}–L${b.endLine}...`;
+            inp.placeholder = `Attach comment to L${b.startLine}–L${b.endLine} (Enter saves · Shift+Enter newline)...`;
             const save = (txt) => {
               const clean = txt.trim();
               if (clean) {
@@ -1486,7 +1526,7 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
             };
             const row = document.createElement("div");
             row.className = "note-chips";
-            ["absolutely not", "keep socket 0600", "ship it!!"].forEach((preset) => {
+            ["absolutely not", "keep TLS enabled", "ship it!!"].forEach((preset) => {
               const pbtn = document.createElement("button");
               pbtn.className = "chip-btn";
               pbtn.type = "button";
@@ -1502,12 +1542,12 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
             ok.addEventListener("click", () => save(inp.value));
             row.appendChild(ok);
             inp.addEventListener("keydown", (e) => {
-              if (e.key === "Enter") { e.preventDefault(); save(inp.value); }
+              if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); save(inp.value); }
               if (e.key === "Escape") { state.openNoteKey = null; renderStyled(); }
             });
             pop.append(inp, row);
             wrap.appendChild(pop);
-            setTimeout(() => inp.focus(), 10);
+            setTimeout(() => { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }, 10);
           }
         }
 
@@ -1553,10 +1593,10 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
         const autoAttr = prefersReducedMotion() ? "" : "autoplay";
         box.innerHTML = `
           <div class="widget-head">
-            <span>kerf-demo.mp4 · 30s unedited capture of the real Go + Gio app</span>
-            <span>731 KB</span>
+            <span>kerf in action · native GPU app</span>
+            <span>themes · split edit · tab drag · --review</span>
           </div>
-          <video class="video-player" src="assets/kerf-demo.mp4" ${autoAttr} muted loop playsinline controls preload="metadata" aria-label="30-second demo capture of kerf desktop app"></video>
+          <video class="video-player" src="assets/kerf-demo.mp4" ${autoAttr} muted loop playsinline controls preload="metadata" aria-label="Demo of kerf desktop app showing themes, live Split editing, draggable tabs across windows, multi-line review notes, and Command Palette"></video>
         `;
         return box;
       }
@@ -1628,12 +1668,12 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
         `;
         const log = box.querySelector("[data-slog]");
         const text = [
-          "# Streaming Agent Thoughts (before EOF!)\n",
-          "Checking diff... oh nice, zero Electron dependencies.\n",
-          "- [x] Parsed 18 Markdown blocks in 0.4ms\n",
-          "- [x] Laid out Mermaid flowchart on GPU\n",
-          "- [x] Waiting for human approval via --review...\n",
-          "EOF · total 194 bytes · press Esc to dismiss.",
+          "# Migration Check (live stream)\n",
+          "Scanning 14 service configs before deploy...\n",
+          "- [x] Verified schema migrations are backward-compatible\n",
+          "- [x] Confirmed rollback script passes in staging\n",
+          "- [x] Generated rollout diagram for human --review\n",
+          "EOF · stream complete · press Esc to dismiss.",
         ].join("");
         let iv = null;
         const play = () => {
@@ -1655,14 +1695,14 @@ make build-windows  # Windows kerf.exe (pure Go, zero CGO!)
       if (name === "mermaid-lab") {
         const presets = {
           ram: `pie\n  title Where an Electron MD viewer puts your RAM\n  "Chromium" : 68\n  "V8 Heap" : 21\n  "Regret" : 10\n  "Your 2KB README" : 1`,
-          flow: `flowchart LR\n  MD[Markdown] --> IR[Source IR]\n  IR --> DB[(config.toml)]\n  IR --> GPU[Gio GPU]\n  GPU --> Fast(Frame 1 ~150ms)`,
-          seq: `sequenceDiagram\n  Note over Agent,Kerf: Opens before EOF\n  Agent->>Kerf: kerf plan.md --review\n  Kerf->>Kerf: GPU Frame 1\n  alt approved\n    Human-->>Kerf: Approve (exit 0)\n  else changes\n    Human-->>Kerf: Inline notes (exit 10)\n  end`,
+          flow: `flowchart LR\n  CLI[kerf README.md] --> Check{Window open?}\n  Check -->|--reuse| Tab([New Tab ~15ms])\n  Check -->|Fresh| Win[Native Window]\n  Win --> GPU([GPU Render ~150ms])`,
+          seq: `sequenceDiagram\n  Note over Agent,Kerf: Opens before EOF\n  Agent->>Kerf: kerf plan.md --review\n  Kerf->>Kerf: Render plan\n  alt approved\n    Human-->>Kerf: Approve (exit 0)\n  else changes\n    Human-->>Kerf: Inline notes (exit 10)\n  end`,
           state: `stateDiagram-v2\n  [*] --> Idle\n  Idle --> Styled : open\n  Styled --> Editing : press 3\n  Editing --> Styled : Cmd+S\n  Styled --> [*]`,
-          er: `erDiagram\n  WORKSPACE ||--o{ DOCUMENT : opens\n  DOCUMENT ||--|{ BLOCK : parses\n  WORKSPACE {\n    string root PK\n    int active_tab\n  }\n  DOCUMENT {\n    string path PK\n    bool dirty\n  }\n  BLOCK {\n    int id PK\n    string kind\n  }`,
-          cls: `classDiagram\n  class LayoutEngine {\n    <<interface>>\n    +ComputeLayout(d)\n  }\n  class GraphLayout {\n    -gapX float32\n    +ComputeLayout(d)\n  }\n  class CardLayout {\n    -cardWidth float32\n    +ComputeLayout(d)\n  }\n  LayoutEngine <|.. GraphLayout : flow\n  LayoutEngine <|.. CardLayout : er/class`,
-          gantt: `gantt\n  title Release Schedule\n  Parser & IR :done, p1, 2026-01-01, 4d\n  GPU Renderer :active, r1, after p1, 5d\n  9 Mermaid Types :crit, m1, after r1, 4d\n  Ship v1.0 :milestone, after m1, 0d`,
-          timeline: `timeline\n  title Kerf Milestones\n  section Core\n  Week 1 : Goldmark IR : Gio GPU\n  Week 2 : 6 Themes : Live watch\n  section Ecosystem\n  Week 3 : Review mode : Agent skill\n  Week 4 : Live edit : 9 Mermaid types`,
-          git: `gitGraph\n  commit id: "init"\n  branch mermaid\n  commit id: "er-class"\n  commit id: "gantt" tag: "v0.2"\n  checkout main\n  commit id: "perf"\n  merge mermaid id: "merge"\n  commit id: "ship" type: HIGHLIGHT tag: "v1.0"`,
+          er: `erDiagram\n  CUSTOMER ||--o{ ORDER : places\n  ORDER ||--|{ LINE_ITEM : contains\n  CUSTOMER {\n    uuid id PK\n    string email UK\n  }\n  ORDER {\n    uuid id PK\n    string status\n  }\n  LINE_ITEM {\n    uuid id PK\n    int quantity\n  }`,
+          cls: `classDiagram\n  class Storage {\n    <<interface>>\n    +Read(key)\n    +Write(key, data)\n  }\n  class LocalDisk {\n    -root string\n    +Read(key)\n  }\n  class ObjectStore {\n    -bucket string\n    +Read(key)\n  }\n  Storage <|.. LocalDisk : local\n  Storage <|.. ObjectStore : cloud`,
+          gantt: `gantt\n  title Release Schedule\n  API Design :done, p1, 2026-01-01, 4d\n  Service Build :active, r1, after p1, 5d\n  Load Testing :crit, m1, after r1, 4d\n  Launch :milestone, after m1, 0d`,
+          timeline: `timeline\n  title Product Roadmap\n  section Core\n  Q1 : Auth & Billing : CLI Beta\n  Q2 : Team Workspaces : Webhooks\n  section Scale\n  Q3 : Audit Logs : SSO\n  Q4 : Multi-Region : GA`,
+          git: `gitGraph\n  commit id: "init"\n  branch feature/cache\n  commit id: "redis"\n  commit id: "metrics"\n  checkout main\n  commit id: "hotfix"\n  merge feature/cache id: "merge"\n  commit id: "release" type: HIGHLIGHT tag: "v2.4"`,
         };
         const box = document.createElement("div");
         box.className = "widget-box";

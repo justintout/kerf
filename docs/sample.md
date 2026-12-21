@@ -1,27 +1,28 @@
 # kerf Showcase
 
 > [!TIP]
-> Press `1` (Styled), `2` (Raw), `3` (Split), `o` (Outline), `t` (Cycle Theme), or `Ctrl/Cmd+K` (Command Palette).
+> Press `1` (Styled), `2` (Raw), `3` (Split), `o` (Outline), `t` (Theme Picker), or `Ctrl/Cmd+K` (Command Palette).
 
-**kerf** is a GPU-accelerated, immediate-mode Markdown viewer written in Go with [Gio](https://gioui.org). It supports **bold**, *italic*, ~~strikethrough~~, `inline code`, and [clickable anchors](#mermaid-diagrams).
+**kerf** is a fast, native GPU Markdown viewer and live editor. It supports **bold**, *italic*, ~~strikethrough~~, `inline code`, and [clickable anchors](#mermaid-diagrams).
 
-## Performance Targets
+## Performance
 
-| Stage | Target | Strategy |
+| Operation | Typical Time | Notes |
 | :--- | :---: | ---: |
-| Cold Start (First Paint) | **~150ms** | Embedded fonts, zero webview, virtualized blocks |
-| Warm Reuse (`--reuse`) | **~15ms** | Local Unix socket / authenticated Windows IPC |
-| Parse (200-line doc) | **< 0.5ms** | Goldmark -> Source-Mapped Block IR |
-| Syntax Highlighting | **0ms Frame 1** | Async Chroma tokenizer + theme-independent roles |
+| Cold Start (First Paint) | **~150ms** | Native GPU rendering, zero WebView |
+| Warm Reuse (`--reuse`) | **~15ms** | Opens a new tab in an existing window |
+| Document Parse | **< 0.5ms** | Instant re-layout on every edit |
+| Syntax Highlighting | **Non-blocking** | Text paints immediately; colors stream in |
 
-## Checklist & Future Editor Path
+## Features
 
-- [x] Full GFM (headings, tables, alerts, task lists, links)
-- [x] Styled / Raw / Split modes with `SourceRange` sync scrolling
-- [x] Native GPU Mermaid vector diagrams (flowchart, sequence, state, pie)
-- [x] Local image decoding (PNG / JPEG / GIF / WebP)
-- [x] TOML config with live hot-reload
-- [x] Editable `widget.Editor` buffer with undo/redo & save
+- [x] Full GFM (headings, tables, alerts, clickable task checkboxes, links)
+- [x] Styled, Raw, and Split views with live editing and Save (`Ctrl/Cmd+S`)
+- [x] Draggable tabs — reorder in place, drag between windows, or tear off a new window
+- [x] 9 native GPU Mermaid diagram types (flowchart, sequence, state, pie, ER, class, Gantt, timeline, gitGraph)
+- [x] Local image rendering (PNG, JPEG, animated GIF, WebP)
+- [x] Live-reloading `config.toml` (`Ctrl/Cmd+,`) and 6 built-in themes
+- [x] Human-in-the-loop `--review` mode with multi-line block notes (`Shift+Enter`)
 
 ## Code Highlighting
 
@@ -30,67 +31,65 @@ package main
 
 import "fmt"
 
-// Render greets the reader in sub-millisecond time.
 func main() {
-    budgetMs := 150
-    fmt.Printf("kerf first paint budget: ~%dms\n", budgetMs)
+    fmt.Println("Hello from kerf")
 }
 ```
 
 ## Alerts & Blockquotes
 
 > [!IMPORTANT]
-> Every rendered `doc.Block` stores its exact raw byte `SourceRange{Start, End}`, enabling exact Styled <-> Raw sync today and seamless inline editing tomorrow.
+> Edit any document directly in **Raw** (`2`) or **Split** (`3`) view, toggle checkboxes in **Styled** view, and save with `Ctrl/Cmd+S`.
 
 > [!WARNING]
-> Avoid running debug `go run` when benchmarking startup speed — use `make build` (`-ldflags="-s -w"`).
+> Use `--review` when reviewing plans from coding agents to attach line-anchored notes and emit structured JSON.
 
 ## Mermaid Diagrams
 
-### Architecture Flowchart
+### Launch Flow
 
 ```mermaid
 flowchart LR
-    CLI[CLI / Agent] --> IPC{Running?}
-    IPC -->|Yes + --reuse| Warm([~15ms Tab Open])
-    IPC -->|No| Cold[Gio Window]
-    Cold --> IR[Goldmark Block IR] --> GPU([GPU First Paint])
+    CLI[kerf README.md] --> Check{Window open?}
+    Check -->|--reuse| Warm([New Tab ~15ms])
+    Check -->|Fresh| Win[Native Window]
+    Win --> GPU([GPU Render ~150ms])
 ```
 
-### Agent Invocation Sequence
+### Live Watch Sequence
 
 ```mermaid
 sequenceDiagram
     participant A as AI Agent
-    participant E as Kerf
+    participant K as Kerf
     participant U as User
-    A->>E: kerf plan.md --watch --chrome=minimal
-    E-->>U: Instant Styled Paint
-    A->>E: Writes update to plan.md
-    E-->>U: Auto-Reload (<50ms debounce)
+    A->>K: kerf plan.md --watch --chrome=minimal
+    K-->>U: Instant Styled Paint
+    A->>K: Writes update to plan.md
+    K-->>U: Auto-Reload
 ```
 
-### Cold Startup Budget
+### Startup Breakdown
 
 ```mermaid
-pie title First-Paint Breakdown (ms, macOS)
-    "OS Window + GPU Init" : 93
-    "Frame 1 Layout + Submit" : 20
-    "Go Init + Embedded Fonts" : 15
-    "Read + Goldmark IR" : 1
+pie title First-Paint Breakdown (ms)
+    "Window & GPU Init" : 93
+    "Layout & Draw" : 20
+    "Runtime & Fonts" : 15
+    "Read & Parse" : 1
 ```
 
 ### Subgraphs & Database Cylinders
 
 ```mermaid
 flowchart LR
-    CLI[kerf CLI] --> Router{--reuse?}
-    subgraph storage [Local State]
-        Cfg[(config.toml)]
-        Sock[(IPC Socket)]
+    Client[Web / CLI] --> GW{API Gateway}
+    subgraph backend [Storage]
+        Cache[(Redis)]
+        DB[(Postgres)]
     end
-    Router -->|Yes| Sock
-    Router -->|No| Cfg
+    GW -->|Hit| Cache
+    GW -->|Miss| DB
 ```
 
 ### Sequence Blocks & Notes
@@ -102,7 +101,7 @@ sequenceDiagram
     participant H as Human
     Note over A,K: Opens before EOF
     A->>K: kerf plan.md --review
-    K->>K: Layout GPU Frame 1
+    K->>K: Render plan
     alt approved
         H-->>K: Approve (exit 0)
         K-->>A: JSON approved=true
@@ -116,20 +115,19 @@ sequenceDiagram
 
 ```mermaid
 erDiagram
-    WORKSPACE ||--o{ DOCUMENT : opens
-    DOCUMENT ||--|{ BLOCK : contains
-    WORKSPACE {
-        string root PK
-        int active_tab
+    CUSTOMER ||--o{ ORDER : places
+    ORDER ||--|{ LINE_ITEM : contains
+    CUSTOMER {
+        uuid id PK
+        string email UK
     }
-    DOCUMENT {
-        string path PK
-        bool dirty
+    ORDER {
+        uuid id PK
+        string status
     }
-    BLOCK {
-        int id PK
-        string kind
-        int start_line
+    LINE_ITEM {
+        uuid id PK
+        int quantity
     }
 ```
 
@@ -137,20 +135,21 @@ erDiagram
 
 ```mermaid
 classDiagram
-    class Renderer {
+    class Storage {
         <<interface>>
-        +ComputeLayout(d) Layout
+        +Read(key)
+        +Write(key, data)
     }
-    class GraphLayout {
-        -gapX float32
-        +ComputeLayout(d) Layout
+    class LocalDisk {
+        -root string
+        +Read(key)
     }
-    class CardLayout {
-        -cardWidth float32
-        +ComputeLayout(d) Layout
+    class ObjectStore {
+        -bucket string
+        +Read(key)
     }
-    Renderer <|.. GraphLayout : flowchart / state
-    Renderer <|.. CardLayout : er / class
+    Storage <|.. LocalDisk : local
+    Storage <|.. ObjectStore : cloud
 ```
 
 ### Gantt Schedule
@@ -159,25 +158,25 @@ classDiagram
 gantt
     title Release Schedule
     dateFormat YYYY-MM-DD
-    section Core
-    Parser & IR      :done, p1, 2026-01-01, 4d
-    GPU Renderer     :active, r1, after p1, 5d
-    section Polish
-    Mermaid Diagrams :crit, m1, after r1, 4d
-    Ship v1.0        :milestone, after m1, 0d
+    section Backend
+    API Design       :done, p1, 2026-01-01, 4d
+    Service Build    :active, r1, after p1, 5d
+    section Rollout
+    Load Testing     :crit, m1, after r1, 4d
+    Launch           :milestone, after m1, 0d
 ```
 
 ### Timeline
 
 ```mermaid
 timeline
-    title Kerf Milestones
-    section Foundation
-    Week 1 : Goldmark IR : Gio GPU pipeline
-    Week 2 : Themes & TOML : Live file watch
-    section Ecosystem
-    Week 3 : Review mode : Agent skill
-    Week 4 : 9 Mermaid types : Native editing
+    title Product Roadmap
+    section Core
+    Q1 : Auth & Billing : CLI Beta
+    Q2 : Team Workspaces : Webhooks
+    section Scale
+    Q3 : Audit Logs : SSO
+    Q4 : Multi-Region : GA
 ```
 
 ### Git Graph
@@ -185,13 +184,13 @@ timeline
 ```mermaid
 gitGraph
     commit id: "init"
-    branch feature/mermaid
-    commit id: "er-class"
-    commit id: "gantt-tl" tag: "v0.2"
+    branch feature/cache
+    commit id: "redis"
+    commit id: "metrics"
     checkout main
-    commit id: "perf-gate"
-    merge feature/mermaid id: "merge"
-    commit id: "release" type: HIGHLIGHT tag: "v1.0"
+    commit id: "hotfix"
+    merge feature/cache id: "merge"
+    commit id: "release" type: HIGHLIGHT tag: "v2.4"
 ```
 
 ---
