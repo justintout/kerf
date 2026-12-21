@@ -118,16 +118,18 @@ func (a *App) layoutTopBar(gtx layout.Context) layout.Dimensions {
 							continue
 						}
 						bodyRight := curX + max(1, w-rightGap)
-						tabR := image.Rect(curX, tabTop, bodyRight, barH)
+						tabR := image.Rect(curX, tabTop, bodyRight, barH).Intersect(a.tabStripRect)
 						var closeR image.Rectangle
 						if tabHasClose[idx] {
-							closeR = image.Rect(max(curX, bodyRight-closePadR-closeHitW), tabTop, bodyRight-closePadR+gtx.Dp(4), barH)
+							closeR = image.Rect(max(curX, bodyRight-closePadR-closeHitW), tabTop, bodyRight-closePadR+gtx.Dp(4), barH).Intersect(a.tabStripRect)
 						}
-						a.tabHitBoxes = append(a.tabHitBoxes, tabHitBox{
-							Index:     idx,
-							Rect:      tabR,
-							CloseRect: closeR,
-						})
+						if !tabR.Empty() {
+							a.tabHitBoxes = append(a.tabHitBoxes, tabHitBox{
+								Index:     idx,
+								Rect:      tabR,
+								CloseRect: closeR,
+							})
+						}
 						curX += w
 					}
 					return dims
