@@ -634,3 +634,57 @@ func TestZoomClampingSearchAndKeyboardMenus(t *testing.T) {
 			h.app.appMenuOpen, h.app.showOutline)
 	}
 }
+
+func TestReviewNoteMultilineWrapAndShiftEnter(t *testing.T) {
+	ws := doc.NewWorkspace()
+	d := ws.OpenVirtual("rev", "plan.md", []byte("# Plan\n\nFirst paragraph to annotate.\n"))
+	h := newTestHarness(ws, LaunchOptions{ReviewMode: true})
+	blk := d.Blocks[1]
+
+	h.app.review.startEditing(blk)
+	h.frame(900, 700, 1)
+
+	// Measure single-line height first.
+	gtx := h.makeContext(900, 700, 1)
+	colW := gtx.Dp(640)
+	h1 := h.app.layoutBlockReviewExtras(gtx, blk, colW)
+
+	// Type line 1, press Shift+Enter for newline, type a long second line that wraps downward.
+	h.app.review.editInput.Insert("Line one")
+	h.frame(900, 700, 1)
+	h.pressKey(key.NameReturn, key.ModShift, 900, 700)
+	if h.app.review.editingBlock != blk.ID {
+		t.Fatalf("Shift+Enter should insert a newline, not submit the note")
+	}
+	longLine := "Second line with plenty of text so it wraps downward across multiple lines inside the note card width."
+	h.app.review.editInput.Insert(longLine)
+	h.frame(900, 700, 1)
+
+	gtx = h.makeContext(900, 700, 1)
+	h2 := h.app.layoutBlockReviewExtras(gtx, blk, colW)
+	if h2.Size.X != colW {
+		t.Fatalf("expected note card width to stay %d, got %d", colW, h2.Size.X)
+	}
+	if h2.Size.Y <= h1.Size.Y {
+		t.Fatalf("expected multiline/wrapped note editor to grow taller (%d -> %d)", h1.Size.Y, h2.Size.Y)
+	}
+
+	// Plain Enter submits and preserves the newline.
+	h.pressKey(key.NameReturn, 0, 900, 700)
+	if h.app.review.editingBlock != -1 {
+		t.Fatalf("expected plain Enter to save and close editor, editingBlock=%d", h.app.review.editingBlock)
+	}
+	saved, ok := h.app.review.comments[blk.ID]
+	if !ok || saved.Comment != "Line one\n"+longLine {
+		t.Fatalf("expected saved multiline note, got ok=%v comment=%q", ok, saved.Comment)
+	}
+
+	// Re-editing preserves newlines and places the caret at the end.
+	h.app.review.startEditing(blk)
+	if got := h.app.review.editInput.Text(); got != "Line one\n"+longLine {
+		t.Fatalf("expected re-opened note to preserve newlines, got %q", got)
+	}
+	if start, end := h.app.review.editInput.Selection(); start != h.app.review.editInput.Len() || end != h.app.review.editInput.Len() {
+		t.Fatalf("expected caret at end (%d), got (%d,%d)", h.app.review.editInput.Len(), start, end)
+	}
+}
