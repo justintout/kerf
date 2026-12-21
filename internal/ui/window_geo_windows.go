@@ -30,10 +30,12 @@ type winPoint struct {
 }
 
 const (
-	gaRoot         = 2
-	swpNoSize      = 0x0001
-	swpNoZOrder    = 0x0004
-	swpNoActivate  = 0x0010
+	platformQuerySiblingBoundsOnMain = true
+
+	gaRoot        = 2
+	swpNoSize     = 0x0001
+	swpNoZOrder   = 0x0004
+	swpNoActivate = 0x0010
 )
 
 func platformCaptureViewHandle(ev app.ViewEvent) nativeWindowHandle {

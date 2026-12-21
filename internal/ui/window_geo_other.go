@@ -4,6 +4,8 @@ package ui
 
 import "gioui.org/app"
 
+const platformQuerySiblingBoundsOnMain = false
+
 func platformCaptureViewHandle(ev app.ViewEvent) nativeWindowHandle {
 	return nativeWindowHandle{}
 }

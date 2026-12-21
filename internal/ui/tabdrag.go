@@ -396,7 +396,7 @@ func (a *App) finishTabDrag() {
 			}
 			pos = &screenPoint{
 				X: dropPos.X - float64(grabOffX)/sc,
-				Y: max(0, dropPos.Y-float64(grabOffY)/sc),
+				Y: dropPos.Y - float64(grabOffY)/sc,
 			}
 		}
 		a.mgr.detachTabToNewWindow(a, idx, pos)
@@ -424,7 +424,7 @@ func (a *App) queryDragScreenCursor(localPos f32.Point) (sx, sy float64, topOSWi
 
 	if h.valid {
 		var apps []*App
-		if a.mgr != nil {
+		if platformQuerySiblingBoundsOnMain && a.mgr != nil {
 			apps = a.mgr.snapshotApps()
 		} else {
 			apps = []*App{a}

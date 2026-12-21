@@ -15,6 +15,8 @@ import "C"
 
 import "gioui.org/app"
 
+const platformQuerySiblingBoundsOnMain = true
+
 func platformCaptureViewHandle(ev app.ViewEvent) nativeWindowHandle {
 	if av, ok := ev.(app.AppKitViewEvent); ok && av.Valid() {
 		return nativeWindowHandle{handle: av.View, valid: true}

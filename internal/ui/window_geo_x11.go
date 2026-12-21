@@ -70,14 +70,20 @@ static void kerfX11RaiseWindow(uintptr_t dpyPtr, uintptr_t winID) {
 */
 import "C"
 
-import "gioui.org/app"
+import (
+	"sync/atomic"
 
-var lastX11Display uintptr
+	"gioui.org/app"
+)
+
+const platformQuerySiblingBoundsOnMain = false
+
+var lastX11Display atomic.Uintptr
 
 func platformCaptureViewHandle(ev app.ViewEvent) nativeWindowHandle {
 	if xv, ok := ev.(app.X11ViewEvent); ok && xv.Valid() {
 		dpy := uintptr(xv.Display)
-		lastX11Display = dpy
+		lastX11Display.Store(dpy)
 		return nativeWindowHandle{handle: xv.Window, display: dpy, valid: true}
 	}
 	return nativeWindowHandle{}
@@ -103,11 +109,12 @@ func platformQueryWindowBounds(h nativeWindowHandle) screenRect {
 }
 
 func platformQueryCursor() (sx, sy float64, topOSWinID uint64, ok bool) {
-	if lastX11Display == 0 {
+	dpy := lastX11Display.Load()
+	if dpy == 0 {
 		return 0, 0, 0, false
 	}
 	var x, y C.double
-	if C.kerfX11Cursor(C.uintptr_t(lastX11Display), &x, &y) == 0 {
+	if C.kerfX11Cursor(C.uintptr_t(dpy), &x, &y) == 0 {
 		return 0, 0, 0, false
 	}
 	return float64(x), float64(y), 0, true
