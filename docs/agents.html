@@ -60,7 +60,7 @@
         </div>
         <div class="widget-body">
           <p class="md-p" style="margin:0 0 10px">Don't want to click through release downloads? Paste this prompt into Claude Code, Codex, Cursor, or any coding agent with shell access and it will install <code>kerf</code>, put it on your <code>PATH</code>, and wire up its own skill:</p>
-          <pre class="md-pre" style="margin:0"><code id="agent-install-prompt">Install the latest release of kerf (https://github.com/justintout/kerf/releases/latest) for my OS and CPU architecture, make sure the `kerf` CLI is on my PATH (`kerf --version`), and then run `kerf skill` and install its output as a skill (or in your standing instructions) so you can open Markdown, diagrams, and `--review` gates for me.</code></pre>
+          <pre class="md-pre" style="margin:0"><code id="agent-install-prompt">Install the latest release of kerf (https://github.com/justintout/kerf/releases/latest) for my OS and CPU architecture (on Windows or WSL, install the Windows ZIP with kerf.exe, kerf.com, and kerf into %LOCALAPPDATA%\Programs\kerf on Windows PATH so `kerf` works in PowerShell, Command Prompt, and WSL), make sure the `kerf` CLI is on my PATH (`kerf --version`), and then run `kerf skill` and install its output as a skill (or in your standing instructions) so you can open Markdown, diagrams, and `--review` gates for me.</code></pre>
         </div>
       </aside>
 
@@ -141,7 +141,7 @@ kerf --help-json</code></pre>
       <div class="md-quote tip" style="margin:14px 0">
         <span class="md-quote-title">Install the <code>kerf</code> CLI command from the desktop app</span>
         Open <code>kerf</code> and choose <strong>Install CLI Command…</strong> from the app menu (<code>☰</code> on Linux/Windows, <strong>Kerf</strong> menu on macOS) or Command Palette (<kbd>Ctrl/Cmd+K</kbd>):
-        macOS links <code>/usr/local/bin/kerf</code>, Linux links <code>~/.local/bin/kerf</code>, and Windows installs to <code>%LOCALAPPDATA%\Programs\kerf</code>, adds it to your user <code>PATH</code>, and creates a Start Menu shortcut.
+        macOS links <code>/usr/local/bin/kerf</code>, Linux links <code>~/.local/bin/kerf</code>, and Windows installs to <code>%LOCALAPPDATA%\Programs\kerf</code>, adds it to your user <code>PATH</code> (for PowerShell, Command Prompt, and WSL), and creates a Start Menu shortcut.
       </div>
 
       <h2 class="md-h2">All CLI flags</h2>

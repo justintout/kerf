@@ -14,7 +14,7 @@ Designed for humans and AI agents: renders GitHub Flavored Markdown, syntax-high
 Download the latest release for your OS from [GitHub Releases](https://github.com/justintout/kerf/releases/latest):
 
 - **macOS (Universal arm64 + x86_64)**: Open `Kerf.dmg`, drag `Kerf.app` to `Applications`, then choose **Kerf -> Install CLI Command…** (or press `Cmd+K`) to link `kerf` on `PATH`. Signed with Developer ID and notarized by Apple.
-- **Windows (amd64 & arm64)**: Extract the ZIP, launch `kerf.exe`, and open the app menu (`☰`) or Command Palette (`Ctrl+K`) -> **Install CLI Command…** to install into `%LOCALAPPDATA%\Programs\kerf`, add it to user `PATH`, and create a Start Menu shortcut (no admin required).
+- **Windows (amd64 & arm64)**: Extract the ZIP, launch `kerf.exe`, and open the app menu (`☰`) or Command Palette (`Ctrl+K`) -> **Install CLI Command…** to install into `%LOCALAPPDATA%\Programs\kerf`, add it to user `PATH` (for PowerShell, Command Prompt, and WSL), and create a Start Menu shortcut (no admin required).
 - **Linux (Wayland + X11, or Wayland-only)**: Extract the tarball, launch `kerf`, and open `☰` or `Ctrl+K` -> **Install CLI Command…** to link `~/.local/bin/kerf`.
 
 Or let your coding agent install `kerf` and configure its skill for you — copy the prompt on [kerf.justintout.com/agents.html](https://kerf.justintout.com/agents.html).
@@ -194,7 +194,7 @@ make build-macos
 Produces `dist/Kerf.app` with `packaging/macos/Info.plist` for native Cocoa menus, `.md` file associations, and zero-bounce launch.
 
 ### Windows (Pure Go, Zero CGO)
-Builds natively on Windows or cross-compiles from Linux/macOS:
+Builds `kerf.exe` (GUI), `kerf.com` (console CLI), and the `kerf` launcher (for WSL and Git Bash) natively on Windows or cross-compiled from Linux/macOS:
 ```bash
 make build-windows
 # Or on Windows PowerShell (embeds app icon):
