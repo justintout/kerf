@@ -68,8 +68,10 @@ jobs:
         run: |
           $env:CGO_ENABLED = "0"
           go vet ./...
-          go test -v ./internal/ui
+          go test -v ./internal/platform ./internal/watch ./internal/ui
           $env:GOARCH = "amd64"
           go build -trimpath -ldflags="-s -w -H windowsgui" -o dist/kerf-amd64.exe ./cmd/kerf
+          go build -trimpath -ldflags="-s -w" -o dist/kerf-amd64.com ./cmd/kerf
           $env:GOARCH = "arm64"
           go build -trimpath -ldflags="-s -w -H windowsgui" -o dist/kerf-arm64.exe ./cmd/kerf
+          go build -trimpath -ldflags="-s -w" -o dist/kerf-arm64.com ./cmd/kerf

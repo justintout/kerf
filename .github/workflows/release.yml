@@ -287,7 +287,7 @@ jobs:
           $env:GOOS = "windows"
 
           go vet ./...
-          go test -v ./internal/ui
+          go test -v ./internal/platform ./internal/watch ./internal/ui
 
           if (Test-Path packaging/icon.png) {
             go run github.com/tc-hib/go-winres@v0.3.3 simply --icon packaging/icon.png --out cmd/kerf/rsrc --arch amd64
@@ -297,10 +297,28 @@ jobs:
           $env:GOARCH = "amd64"
           go build -trimpath -ldflags="-s -w -H windowsgui -X github.com/justintout/kerf/internal/cli.Version=$env:VERSION" `
             -o dist/amd64/kerf.exe ./cmd/kerf
+          go build -trimpath -ldflags="-s -w -X github.com/justintout/kerf/internal/cli.Version=$env:VERSION" `
+            -o dist/amd64/kerf.com ./cmd/kerf
 
           $env:GOARCH = "arm64"
           go build -trimpath -ldflags="-s -w -H windowsgui -X github.com/justintout/kerf/internal/cli.Version=$env:VERSION" `
             -o dist/arm64/kerf.exe ./cmd/kerf
+          go build -trimpath -ldflags="-s -w -X github.com/justintout/kerf/internal/cli.Version=$env:VERSION" `
+            -o dist/arm64/kerf.com ./cmd/kerf
+
+          $wslShim = @(
+            '#!/bin/sh',
+            'dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)',
+            'case ":${WSLENV:-}:" in',
+            '  *:WSL_DISTRO_NAME:*|*:WSL_DISTRO_NAME/*:*) ;;',
+            '  *) export WSLENV="${WSLENV:+$WSLENV:}WSL_DISTRO_NAME" ;;',
+            'esac',
+            'exec "$dir/kerf.com" "$@"'
+          ) -join "`n"
+          $wslShim += "`n"
+          $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+          [System.IO.File]::WriteAllText((Join-Path (Resolve-Path dist/amd64).Path "kerf"), $wslShim, $utf8NoBom)
+          [System.IO.File]::WriteAllText((Join-Path (Resolve-Path dist/arm64).Path "kerf"), $wslShim, $utf8NoBom)
 
       - name: Check Azure signing config
         id: azure-sign
@@ -321,7 +339,7 @@ jobs:
           endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
           account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
           certificate-profile-name: ${{ secrets.AZURE_SIGNING_PROFILE }}
-          files-to-sign: "dist/amd64/kerf.exe,dist/arm64/kerf.exe"
+          files-to-sign: "dist/amd64/kerf.exe,dist/amd64/kerf.com,dist/arm64/kerf.exe,dist/arm64/kerf.com"
           file-digest: SHA256
           timestamp-url: http://timestamp.acs.microsoft.com
 
