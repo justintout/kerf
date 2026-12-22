@@ -369,7 +369,7 @@ Windows \`arm64\` and Linux Wayland-only builds are also on the [GitHub Releases
 ## Install & add \`kerf\` to PATH
 
 - **macOS (Universal arm64 + x86_64)**: Open \`Kerf.dmg\`, drag \`Kerf.app\` to \`Applications\`, then choose **Kerf -> Install CLI Command…** (or press \`Cmd+K\`) to link \`/usr/local/bin/kerf\`. Signed and notarized.
-- **Windows (amd64 & arm64)**: Extract the ZIP, launch \`kerf.exe\`, and open the app menu (\`☰\`) or Command Palette (\`Ctrl+K\`) -> **Install CLI Command…** to install into \`%LOCALAPPDATA%\\Programs\\kerf\`, add user \`PATH\`, and create a Start Menu shortcut (no admin required).
+- **Windows (amd64 & arm64)**: Extract the ZIP, launch \`kerf.exe\`, and open the app menu (\`☰\`) or Command Palette (\`Ctrl+K\`) -> **Install CLI Command…** to install into \`%LOCALAPPDATA%\\Programs\\kerf\`, add user \`PATH\` (for PowerShell, Command Prompt, and WSL), and create a Start Menu shortcut (no admin required).
 - **Linux (Wayland + X11, or Wayland-only)**: Extract the tarball, launch \`kerf\`, and choose \`☰\` -> **Install CLI Command…** to link \`~/.local/bin/kerf\`.
 
 Or let your coding agent install \`kerf\` and wire up its own skill — see [agents.html](agents.html).
@@ -382,7 +382,7 @@ cd kerf
 make build          # Linux Wayland + X11 (see README for C dev headers)
 make build-wayland  # Linux Wayland-only
 make build-macos    # macOS Kerf.app bundle (current arch)
-make build-windows  # Windows kerf.exe
+make build-windows  # Windows GUI + CLI binaries
 \`\`\`
 
 ## Essential keybindings
