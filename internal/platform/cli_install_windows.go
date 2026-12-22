@@ -28,35 +28,41 @@ func windowsCLIDir() (string, error) {
 	return filepath.Join(base, "Programs", "kerf"), nil
 }
 
-// IsCLIInstalled reports whether `kerf` is reachable on PATH or installed in %LOCALAPPDATA%\Programs\kerf.
+// IsCLIInstalled reports whether kerf's Windows CLI binaries (kerf.exe,
+// kerf.com, and the extensionless WSL launcher) are installed and on PATH.
 func IsCLIInstalled() bool {
-	exe, err := currentExecutable()
-	if err != nil {
-		return false
-	}
-	if lookPathMatchesCurrent(exe) {
-		return true
-	}
 	dir, err := windowsCLIDir()
 	if err != nil {
 		return false
 	}
-	target := filepath.Join(dir, "kerf.exe")
-	if _, err := os.Stat(target); err != nil {
-		return false
+	for _, name := range []string{"kerf.exe", "kerf.com", "kerf"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			return false
+		}
 	}
 	userPath, _ := readUserEnvPath()
 	return pathContainsDir(userPath, dir) || pathContainsDir(os.Getenv("PATH"), dir)
 }
 
-// InstallCLI installs kerf.exe into %LOCALAPPDATA%\Programs\kerf, adds that
-// folder to the current user's PATH, and creates a Start Menu shortcut without
-// requiring administrator privileges.
+// InstallCLI installs kerf.exe (GUI), kerf.com (console CLI), and the
+// extensionless POSIX `kerf` launcher (for WSL / Git Bash) into
+// %LOCALAPPDATA%\Programs\kerf, adds that folder to the current user's PATH,
+// and creates a Start Menu shortcut without requiring administrator privileges.
 func InstallCLI() (CLIInstallResult, error) {
 	exe, err := currentExecutable()
 	if err != nil {
 		return CLIInstallResult{}, err
 	}
+	srcDir := filepath.Dir(exe)
+	srcExe := filepath.Join(srcDir, "kerf.exe")
+	srcCom := filepath.Join(srcDir, "kerf.com")
+	if _, err := os.Stat(srcExe); err != nil {
+		return CLIInstallResult{}, fmt.Errorf("kerf.exe not found in %s: %w", srcDir, err)
+	}
+	if _, err := os.Stat(srcCom); err != nil {
+		return CLIInstallResult{}, fmt.Errorf("kerf.com not found in %s: %w", srcDir, err)
+	}
+
 	dir, err := windowsCLIDir()
 	if err != nil {
 		return CLIInstallResult{}, err
@@ -64,11 +70,22 @@ func InstallCLI() (CLIInstallResult, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return CLIInstallResult{}, err
 	}
-	target := filepath.Join(dir, "kerf.exe")
-	if !sameExecutablePath(exe, target) {
-		if err := copyFileAtomic(exe, target); err != nil {
+
+	targetExe := filepath.Join(dir, "kerf.exe")
+	if !sameExecutablePath(srcExe, targetExe) {
+		if err := copyFileAtomic(srcExe, targetExe); err != nil {
 			return CLIInstallResult{}, err
 		}
+	}
+	targetCom := filepath.Join(dir, "kerf.com")
+	if !sameExecutablePath(srcCom, targetCom) {
+		if err := copyFileAtomic(srcCom, targetCom); err != nil {
+			return CLIInstallResult{}, err
+		}
+	}
+	targetShim := filepath.Join(dir, "kerf")
+	if err := writeFileAtomic(targetShim, []byte(WSLLauncherScript), 0o755); err != nil {
+		return CLIInstallResult{}, err
 	}
 
 	addedPath, err := ensureUserEnvPath(dir)
@@ -78,10 +95,10 @@ func InstallCLI() (CLIInstallResult, error) {
 	if addedPath {
 		broadcastEnvChange()
 	}
-	// Best-effort Start Menu shortcut so Kerf is searchable in Windows Start.
-	_ = createStartMenuShortcut(target)
+	// Best-effort Start Menu shortcut targeting the GUI binary so no console flashes.
+	_ = createStartMenuShortcut(targetExe)
 	return CLIInstallResult{
-		Path:          target,
+		Path:          targetCom,
 		NeedsNewShell: addedPath,
 	}, nil
 }
@@ -124,6 +141,37 @@ func copyFileAtomic(src, dst string) error {
 	}()
 
 	if _, err := io.Copy(tmp, in); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, dst); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
+}
+
+func writeFileAtomic(dst string, data []byte, perm os.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(dst), "kerf-install-*")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(perm); err != nil {
 		_ = tmp.Close()
 		return err
 	}

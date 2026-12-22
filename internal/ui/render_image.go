@@ -24,6 +24,7 @@ import (
 	"gioui.org/unit"
 	"github.com/justintout/kerf/internal/config"
 	"github.com/justintout/kerf/internal/doc"
+	"github.com/justintout/kerf/internal/platform"
 	_ "golang.org/x/image/webp"
 )
 
@@ -269,9 +270,9 @@ func (c *ImageCache) Get(baseDir, src string) *cachedImage {
 	if strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://") {
 		return &cachedImage{err: fmt.Errorf("remote image (%s)", src)}
 	}
-	full := src
+	full := platform.NormalizePath(src)
 	if !filepath.IsAbs(full) && baseDir != "" {
-		full = filepath.Join(baseDir, src)
+		full = filepath.Join(baseDir, full)
 	}
 	full = filepath.Clean(full)
 

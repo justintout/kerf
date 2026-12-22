@@ -12,6 +12,7 @@ import (
 	"github.com/justintout/kerf/internal/config"
 	"github.com/justintout/kerf/internal/doc"
 	"github.com/justintout/kerf/internal/ipc"
+	"github.com/justintout/kerf/internal/platform"
 	"github.com/justintout/kerf/internal/ui"
 	"github.com/justintout/kerf/skills"
 )
@@ -47,6 +48,11 @@ func main() {
 		return
 	}
 
+	// Normalize WSL/POSIX paths on Windows (no-op on macOS/Linux).
+	opts.ConfigPath = platform.NormalizePath(opts.ConfigPath)
+	opts.ReviewOut = platform.NormalizePath(opts.ReviewOut)
+	opts.IPCAddr = platform.NormalizePath(opts.IPCAddr)
+
 	// Load TOML config (returns defaults immediately if file does not exist).
 	cfgPath := opts.ConfigPath
 	if cfgPath == "" {
@@ -65,7 +71,7 @@ func main() {
 		if in == "-" {
 			wantStdin = true
 		} else {
-			fileInputs = append(fileInputs, in)
+			fileInputs = append(fileInputs, platform.NormalizePath(in))
 		}
 	}
 	if !wantStdin && len(fileInputs) == 0 && stdinHasPipe() {
