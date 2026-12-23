@@ -9,7 +9,6 @@ import (
 	"unicode/utf8"
 
 	"gioui.org/f32"
-	"gioui.org/gesture"
 	"gioui.org/io/clipboard"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -66,35 +65,40 @@ type selAtom struct {
 // Styled viewport: drag across headings/paragraphs/lists/tables/code blocks, double-click
 // word, triple-click block, click anywhere to clear, Ctrl/Cmd+C copy, Ctrl/Cmd+A select all.
 type docSelection struct {
-	drag     gesture.Drag
+	dragTag  int
 	focusTag int
 
-	dragging bool
-	hasSel   bool
-	anchor   docPos
-	cursor   docPos
+	dragActive bool
+	dragPID    pointer.ID
+	dragging   bool
+	hasSel     bool
+	anchor     docPos
+	cursor     docPos
 
 	pressPos     f32.Point
 	lastPressAt  time.Duration
 	lastPressPos f32.Point
 	clickCount   int
 
-	// Atoms from the previous completed frame (used for pointer hit-testing & copy).
-	atoms []selAtom
+	// Atoms and interactive exclusion rects from the previous completed frame.
+	atoms    []selAtom
+	excludes []image.Rectangle
 
 	// Per-frame recording scratch space populated while rendering visible blocks.
 	curBlock    int
 	curAtomIdx  int
 	rowAtoms    map[int][]selAtom
+	rowExcludes map[int][]image.Rectangle
 	rowHeights  map[int]int
 	onCopy      func(string)
 }
 
 func newDocSelection(onCopy func(string)) *docSelection {
 	return &docSelection{
-		rowAtoms:   make(map[int][]selAtom),
-		rowHeights: make(map[int]int),
-		onCopy:     onCopy,
+		rowAtoms:    make(map[int][]selAtom),
+		rowExcludes: make(map[int][]image.Rectangle),
+		rowHeights:  make(map[int]int),
+		onCopy:      onCopy,
 	}
 }
 
@@ -107,6 +111,7 @@ func (s *docSelection) Clear() {
 	if s == nil {
 		return
 	}
+	s.dragActive = false
 	s.dragging = false
 	s.hasSel = false
 	s.anchor = docPos{}
@@ -134,6 +139,7 @@ func (s *docSelection) orderedRange() (docPos, docPos, bool) {
 // BeginFrame resets scratch maps before styledList lays out visible blocks.
 func (s *docSelection) BeginFrame() {
 	clear(s.rowAtoms)
+	clear(s.rowExcludes)
 	clear(s.rowHeights)
 }
 
@@ -142,6 +148,16 @@ func (s *docSelection) BeginBlock(blockIdx int) {
 	s.curBlock = blockIdx
 	s.curAtomIdx = 0
 	s.rowAtoms[blockIdx] = s.rowAtoms[blockIdx][:0]
+	s.rowExcludes[blockIdx] = s.rowExcludes[blockIdx][:0]
+}
+
+// RecordExclude marks a row-local rectangle (e.g. a horizontal scrollbar or
+// interactive button) where pointer drags pass through without starting selection.
+func (s *docSelection) RecordExclude(rowRect image.Rectangle) {
+	if s == nil || rowRect.Empty() {
+		return
+	}
+	s.rowExcludes[s.curBlock] = append(s.rowExcludes[s.curBlock], rowRect)
 }
 
 // RecordAtom records a rendered text run at coordinates relative to the current row's
@@ -177,6 +193,7 @@ func (s *docSelection) EndBlock(blockIdx, height int) {
 // using layout.List's finalized Position.First, Position.Offset, and Position.Count.
 func (s *docSelection) FinalizeFrame(pos layout.Position) {
 	s.atoms = s.atoms[:0]
+	s.excludes = s.excludes[:0]
 	y := -pos.Offset
 	for bi := pos.First; bi < pos.First+pos.Count; bi++ {
 		if list, ok := s.rowAtoms[bi]; ok {
@@ -185,8 +202,23 @@ func (s *docSelection) FinalizeFrame(pos layout.Position) {
 				s.atoms = append(s.atoms, a)
 			}
 		}
+		if ex, ok := s.rowExcludes[bi]; ok {
+			for _, r := range ex {
+				s.excludes = append(s.excludes, r.Add(image.Pt(0, y)))
+			}
+		}
 		y += s.rowHeights[bi]
 	}
+}
+
+func (s *docSelection) isExcluded(pt f32.Point) bool {
+	p := image.Pt(int(pt.X), int(pt.Y))
+	for _, r := range s.excludes {
+		if p.In(r) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *docSelection) highlightRangeFor(blockIdx, atomIdx, runeLen int) (int, int, bool) {
@@ -324,13 +356,32 @@ func interpRune(r image.Rectangle, runeLen, px int) int {
 // HandleEvents processes pointer drags, double/triple clicks, link short-clicks,
 // focus loss, Ctrl/Cmd+C, and Ctrl/Cmd+A for the entire Styled viewport.
 func (s *docSelection) HandleEvents(gtx layout.Context, d *doc.Document, onLink func(string)) {
+	slop := float32(gtx.Dp(3))
 	for {
-		e, ok := s.drag.Update(gtx.Metric, gtx.Source, gesture.Both)
+		ev, ok := gtx.Event(pointer.Filter{
+			Target: &s.dragTag,
+			Kinds:  pointer.Press | pointer.Drag | pointer.Release | pointer.Cancel,
+		})
 		if !ok {
 			break
 		}
+		e, ok := ev.(pointer.Event)
+		if !ok {
+			continue
+		}
 		switch e.Kind {
 		case pointer.Press:
+			if !(e.Buttons.Contain(pointer.ButtonPrimary) || e.Source == pointer.Touch) {
+				continue
+			}
+			if s.isExcluded(e.Position) {
+				s.dragActive = false
+				s.dragging = false
+				continue
+			}
+			s.dragActive = true
+			s.dragPID = e.PointerID
+
 			pos, hitAtom, exact := s.hitTest(e.Position)
 			dx := e.Position.X - s.lastPressPos.X
 			dy := e.Position.Y - s.lastPressPos.Y
@@ -365,17 +416,26 @@ func (s *docSelection) HandleEvents(gtx layout.Context, d *doc.Document, onLink 
 			gtx.Execute(key.FocusCmd{Tag: &s.focusTag})
 
 		case pointer.Drag:
+			if !s.dragActive || e.PointerID != s.dragPID {
+				continue
+			}
 			if s.dragging {
 				pos, _, _ := s.hitTest(e.Position)
 				s.cursor = pos
 				dx := e.Position.X - s.pressPos.X
 				dy := e.Position.Y - s.pressPos.Y
+				if e.Priority < pointer.Grabbed && dx*dx+dy*dy > slop*slop {
+					gtx.Execute(pointer.GrabCmd{Tag: &s.dragTag, ID: e.PointerID})
+				}
 				if dx*dx+dy*dy > 12 || cmpDocPos(s.anchor, s.cursor) != 0 {
 					s.hasSel = true
 				}
 			}
 
 		case pointer.Release:
+			if !s.dragActive || e.PointerID != s.dragPID {
+				continue
+			}
 			if s.dragging && !s.hasSel {
 				// Short click without drag -> open link if clicked directly on one!
 				if _, hitAtom, exact := s.hitTest(e.Position); exact && hitAtom != nil && hitAtom.linkURL != "" && onLink != nil {
@@ -383,9 +443,11 @@ func (s *docSelection) HandleEvents(gtx layout.Context, d *doc.Document, onLink 
 				}
 			}
 			s.dragging = false
+			s.dragActive = false
 
 		case pointer.Cancel:
 			s.dragging = false
+			s.dragActive = false
 		}
 	}
 
@@ -422,7 +484,7 @@ func (s *docSelection) HandleEvents(gtx layout.Context, d *doc.Document, onLink 
 func (s *docSelection) RegisterOverlay(ops *op.Ops, viewport image.Rectangle) {
 	area := clip.Rect(viewport).Push(ops)
 	pass := pointer.PassOp{}.Push(ops)
-	s.drag.Add(ops)
+	event.Op(ops, &s.dragTag)
 	event.Op(ops, &s.focusTag)
 	pass.Pop()
 	area.Pop()
