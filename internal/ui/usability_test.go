@@ -688,3 +688,131 @@ func TestReviewNoteMultilineWrapAndShiftEnter(t *testing.T) {
 		t.Fatalf("expected caret at end (%d), got (%d,%d)", h.app.review.editInput.Len(), start, end)
 	}
 }
+
+func TestCodeBlockHorizontalScrollAndWrapToggle(t *testing.T) {
+	longLine := "- Strongly prefer `kerf` for showing the user Markdown, visual options, mockups, diagrams, specs, and interactive reviews across wide lines."
+	unspaced := "https://example.com/" + strings.Repeat("unbroken-segment-", 10)
+	md := "# Demo\n\n```markdown\n" + longLine + "\n" + unspaced + "\n```\n"
+
+	ws := doc.NewWorkspace()
+	d := ws.OpenVirtual("code", "code.md", []byte(md))
+	h := newTestHarness(ws, LaunchOptions{})
+
+	var codeBlk doc.Block
+	for _, b := range d.Blocks {
+		if b.Kind == doc.BlockCode {
+			codeBlk = b
+			break
+		}
+	}
+	if codeBlk.Kind != doc.BlockCode {
+		t.Fatalf("expected a code block in parsed document")
+	}
+
+	// Render at a width narrower than the long code line.
+	const vpW, vpH = 620, 500
+	h.frame(vpW, vpH, 1)
+	h.frame(vpW, vpH, 1)
+
+	st := h.app.codeStates.get(codeBlk.ID)
+	if st.wrap {
+		t.Fatalf("expected wrap=false by default")
+	}
+	if st.maxScroll <= 0 {
+		t.Fatalf("expected overflowing code block to have maxScroll > 0, got %d", st.maxScroll)
+	}
+
+	// Measure unwrapped height directly.
+	gtx := h.makeContext(vpW, vpH, 1)
+	gtx.Constraints = layout.Constraints{Max: image.Pt(500, vpH)}
+	unwrappedDims := layoutCodeBlock(gtx, h.app.fonts, h.app.cfg, h.app.theme, h.app.highlighter, h.app.codeStates, nil, image.Point{}, codeBlk)
+
+	// Horizontal pointer.Scroll over the code block body scrolls scrollX without moving vertical list.
+	codeBodyPos := f32.Pt(float32(vpW/2), 180)
+	h.router.Queue(pointer.Event{
+		Kind:     pointer.Scroll,
+		Source:   pointer.Mouse,
+		Position: codeBodyPos,
+		Scroll:   f32.Pt(120, 0),
+	})
+	h.frame(vpW, vpH, 1)
+	h.frame(vpW, vpH, 1)
+	if st.scrollX <= 0 {
+		t.Fatalf("expected horizontal scroll to advance scrollX > 0, got %d (maxScroll=%d)", st.scrollX, st.maxScroll)
+	}
+	if h.app.styledList.Position.Offset != 0 {
+		t.Fatalf("expected horizontal scroll inside code block not to scroll document vertically, got offset=%d", h.app.styledList.Position.Offset)
+	}
+
+	// Click the Wrap toggle button in the top-right corner of the code block header.
+	// At vpW=620, colW = 620 - 56 = 564, leftPad = 28 -> block right edge = 592.
+	// Header buttons sit in the right corner: [Wrap] (6dp gap) [Copy] (8dp right inset).
+	// Click near Wrap (roughly rightEdge - 72, inside the header bar around y=120).
+	h.frame(vpW, vpH, 1)
+	var headerRect image.Rectangle
+	for _, ex := range h.app.docSel.excludes {
+		if ex.Dy() >= 20 && ex.Dy() <= 40 {
+			headerRect = ex
+			break
+		}
+	}
+	if headerRect.Empty() {
+		t.Fatalf("expected code block header exclusion rect to be recorded")
+	}
+	headerY := float32(h.app.styledViewport.Min.Y) + float32(headerRect.Min.Y+headerRect.Max.Y)/2
+	wrapX := float32(h.app.styledViewport.Min.X+headerRect.Max.X) - 72 // left of Copy button inside top-right corner
+	h.click(wrapX, headerY, vpW, vpH)
+	if !st.wrap {
+		t.Fatalf("expected clicking corner Wrap toggle at (%.0f,%.0f) to enable wrap", wrapX, headerY)
+	}
+	if st.scrollX != 0 || st.maxScroll != 0 {
+		t.Fatalf("expected wrap mode to reset scrollX=0 and maxScroll=0, got scrollX=%d maxScroll=%d", st.scrollX, st.maxScroll)
+	}
+
+	// Wrapped layout must grow vertically taller than the unwrapped layout.
+	gtx = h.makeContext(vpW, vpH, 1)
+	gtx.Constraints = layout.Constraints{Max: image.Pt(500, vpH)}
+	wrappedDims := layoutCodeBlock(gtx, h.app.fonts, h.app.cfg, h.app.theme, h.app.highlighter, h.app.codeStates, nil, image.Point{}, codeBlk)
+	if wrappedDims.Size.Y <= unwrappedDims.Size.Y {
+		t.Fatalf("expected wrapped code block to grow taller (%d -> %d)", unwrappedDims.Size.Y, wrappedDims.Size.Y)
+	}
+
+	// SelectAll in wrapped mode must reconstruct exact unwrapped lines without spurious newlines.
+	h.frame(vpW, vpH, 1)
+	h.app.docSel.SelectAll(d)
+	sel := h.app.docSel.SelectedText(d)
+	if !strings.Contains(sel, longLine) || !strings.Contains(sel, unspaced) {
+		t.Fatalf("expected wrapped selection to preserve exact logical lines:\ngot: %q", sel)
+	}
+
+	// Clicking Wrap again toggles back to side-scrolling no-wrap mode.
+	h.click(wrapX, headerY, vpW, vpH)
+	if st.wrap || st.maxScroll <= 0 {
+		t.Fatalf("expected second Wrap click to restore no-wrap side-scroll, wrap=%v maxScroll=%d", st.wrap, st.maxScroll)
+	}
+
+	// Clicking the right end of the horizontal scrollbar track advances scrollX without selecting text.
+	h.frame(vpW, vpH, 1)
+	var trackRect image.Rectangle
+	for _, ex := range h.app.docSel.excludes {
+		if ex.Dy() > 0 && ex.Dy() <= 16 {
+			trackRect = ex
+			break
+		}
+	}
+	if trackRect.Empty() {
+		t.Fatalf("expected horizontal scrollbar exclusion rect to be recorded")
+	}
+	h.app.docSel.Clear()
+	h.click(
+		float32(h.app.styledViewport.Min.X+trackRect.Max.X-10),
+		float32(h.app.styledViewport.Min.Y)+float32(trackRect.Min.Y+trackRect.Max.Y)/2,
+		vpW, vpH,
+	)
+	if st.scrollX <= 0 {
+		t.Fatalf("expected clicking horizontal scrollbar track to advance scrollX > 0, got %d", st.scrollX)
+	}
+	if h.app.docSel.HasSelection() {
+		t.Fatalf("expected interacting with horizontal scrollbar not to start a text selection")
+	}
+}
