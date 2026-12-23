@@ -9,33 +9,73 @@
   <meta name="theme-color" content="#101216" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#faf9f6" media="(prefers-color-scheme: light)">
   <meta property="og:type" content="website">
+  <meta property="og:locale" content="en_US">
   <meta property="og:site_name" content="kerf">
   <meta property="og:title" content="kerf — Instant GPU Markdown Viewer &amp; Editor">
-  <meta property="og:description" content="Fast native GPU Markdown viewer and live editor with draggable tabs, 9 Mermaid diagram types, and --review mode. Try the interactive Split-view playground right on the page.">
+  <meta property="og:description" content="Fast native GPU Markdown viewer and live editor for humans and coding agents. Draggable tabs, 9 Mermaid diagram types, live streaming, and --review mode on macOS, Windows, and Linux.">
   <meta property="og:url" content="https://kerf.justintout.com/">
-  <meta property="og:image" content="https://kerf.justintout.com/assets/icon.png">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="https://kerf.justintout.com/assets/social-card.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="kerf: Instant GPU Markdown viewer and editor. Built for humans and agents on macOS, Windows, and Linux.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="kerf — Instant GPU Markdown Viewer &amp; Editor">
+  <meta name="twitter:description" content="Fast native GPU Markdown viewer and live editor for humans and coding agents. Draggable tabs, 9 Mermaid diagram types, live streaming, and --review mode on macOS, Windows, and Linux.">
+  <meta name="twitter:image" content="https://kerf.justintout.com/assets/social-card.png">
+  <meta name="twitter:image:alt" content="kerf: Instant GPU Markdown viewer and editor. Built for humans and agents on macOS, Windows, and Linux.">
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="icon" type="image/png" href="assets/icon.png">
-  <link rel="apple-touch-icon" href="assets/icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="assets/site.css">
-  <script src="assets/site.js"></script>
+  <script>try{var t=localStorage.getItem("kerf-theme");if(/^(obsidian-ink|paper|tokyo-night|catppuccin-mocha|github-light|gruvbox-dark)$/.test(t))document.documentElement.dataset.theme=t;}catch(e){}</script>
+  <script src="assets/site.js" defer></script>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    "name": "kerf",
-    "description": "Fast, GPU-accelerated, cross-platform Markdown viewer and live editor for humans and AI agents.",
-    "applicationCategory": "DeveloperApplication",
-    "operatingSystem": "macOS, Windows, Linux",
-    "url": "https://kerf.justintout.com/",
-    "downloadUrl": "https://github.com/justintout/kerf/releases/latest",
-    "image": "https://kerf.justintout.com/assets/icon.png",
-    "license": "https://github.com/justintout/kerf/blob/main/LICENSE",
-    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://kerf.justintout.com/#website",
+        "name": "kerf",
+        "url": "https://kerf.justintout.com/"
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://kerf.justintout.com/#app",
+        "name": "kerf",
+        "description": "Fast, GPU-accelerated, cross-platform Markdown viewer and live editor for humans and coding agents.",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "macOS, Windows, Linux",
+        "url": "https://kerf.justintout.com/",
+        "downloadUrl": "https://github.com/justintout/kerf/releases/latest",
+        "codeRepository": "https://github.com/justintout/kerf",
+        "image": "https://kerf.justintout.com/assets/social-card.png",
+        "screenshot": "https://kerf.justintout.com/assets/social-card.png",
+        "license": "https://github.com/justintout/kerf/blob/main/LICENSE",
+        "isAccessibleForFree": true,
+        "author": {
+          "@type": "Person",
+          "name": "Justin Tout",
+          "url": "https://justintout.com"
+        },
+        "featureList": [
+          "Native GPU Markdown rendering on Metal, Direct3D, and Wayland/Vulkan with zero WebView overhead",
+          "Live Raw and Split-view editing with file watching and hot-reloading config.toml",
+          "Draggable multi-window tabs and ~15ms warm tab reuse via --reuse IPC",
+          "9 native GPU Mermaid diagram types without a headless browser",
+          "Human-in-the-loop --review JSON gates and live --follow stdin streaming for coding agents"
+        ],
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    ]
   }
   </script>
 </head>
@@ -191,7 +231,35 @@
 
         <section class="workspace" data-workspace data-mode="styled" aria-label="Markdown document">
           <div class="pane-styled">
-            <article id="main-doc" class="prose-col" data-prose-col tabindex="-1"></article>
+            <article id="main-doc" class="prose-col" data-prose-col tabindex="-1">
+              <div class="md-block">
+                <h1 class="md-h1">
+                  <img class="inline-logo" src="assets/icon.png" alt="kerf icon" width="40" height="40">
+                  <span>kerf</span>
+                </h1>
+              </div>
+              <div class="md-block">
+                <p class="md-p"><strong>A Markdown viewer that opens before your finger leaves the Enter key.</strong></p>
+              </div>
+              <div class="md-block">
+                <p class="md-p">Built for humans and coding agents on macOS, Windows, and Linux. <strong>kerf</strong> is a single native binary that draws Markdown straight onto your GPU (Metal, Direct3D, or Wayland/Vulkan) with zero browser or WebView overhead.</p>
+              </div>
+              <div class="md-block">
+                <h2 class="md-h2">Highlights</h2>
+              </div>
+              <div class="md-block">
+                <ul class="md-ul">
+                  <li>~150ms cold start to first frame and ~15ms warm tab reuse via <code>kerf notes.md --reuse</code></li>
+                  <li>Draggable tabs that reorder in place, move between windows, or tear off into new windows</li>
+                  <li>Live editing in Raw and Split views with in-app <code>config.toml</code> hot reload</li>
+                  <li>9 built-in GPU Mermaid diagram types with no headless browser required</li>
+                  <li>Human-in-the-loop <code>--review</code> mode with multi-line notes and deterministic JSON exit codes for coding agents</li>
+                </ul>
+              </div>
+              <div class="md-block">
+                <p class="md-p"><a href="https://github.com/justintout/kerf/releases/latest">Download kerf</a> · <a href="agents.html">Agents &amp; CLI reference</a> · <a href="https://github.com/justintout/kerf">GitHub repository</a></p>
+              </div>
+            </article>
           </div>
           <div class="kerf-splitter" data-splitter role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize split view" aria-valuemin="22" aria-valuemax="78" aria-valuenow="54" title="Drag or use arrow keys to resize split"></div>
           <div class="pane-raw">
