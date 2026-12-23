@@ -1,6 +1,6 @@
 # kerf
 
-> Fast, native GPU Markdown viewer and live editor built for humans and coding agents on macOS, Windows, and Linux.
+> Fast, native Markdown viewer and live editor built for humans and coding agents on macOS, Windows, and Linux.
 
 `kerf` is a single native binary with zero browser or WebView overhead (~150ms cold start, ~15ms warm `--reuse` tab handoff). It renders GFM, syntax-highlighted code blocks, local images, and 9 native GPU Mermaid diagram types, and provides live Raw and Split-view editing plus human-in-the-loop `--review` JSON gates.
 
