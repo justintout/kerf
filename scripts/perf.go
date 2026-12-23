@@ -44,13 +44,15 @@ func main() {
 	if err != nil {
 		fatal("read README.md: %v", err)
 	}
-	bigBytes := []byte(strings.Repeat(string(readme)+"\n\n", 65))
+	// Normalize corpus sizes so prose edits to README.md do not skew fixed budgets.
+	smallBytes := sizeCorpus(readme, 9*1024)
+	bigBytes := sizeCorpus(readme, 560*1024)
 
 	var results []result
 
 	// 1. Headless micro-budgets (run everywhere, including CI).
-	results = append(results, benchAvg("Parse README.md (~9 KB)", 200, 2.0, func() {
-		_ = doc.ParseBytes("readme", "README.md", "README.md", readme)
+	results = append(results, benchAvg("Parse small doc (~9 KB)", 200, 2.0, func() {
+		_ = doc.ParseBytes("small", "README.md", "README.md", smallBytes)
 	}))
 	results = append(results, benchAvg("Parse large doc (~560 KB)", 10, 50.0, func() {
 		_ = doc.ParseBytes("big", "big.md", "big.md", bigBytes)
@@ -281,6 +283,29 @@ func median(sorted []float64) float64 {
 
 func msSince(t time.Time) float64 {
 	return float64(time.Since(t).Nanoseconds()) / 1e6
+}
+
+func sizeCorpus(seed []byte, targetBytes int) []byte {
+	if len(seed) == 0 {
+		fatal("benchmark seed corpus is empty")
+	}
+	var b strings.Builder
+	b.Grow(targetBytes + len(seed) + 2)
+	for b.Len() < targetBytes {
+		if b.Len() > 0 {
+			b.WriteString("\n\n")
+		}
+		b.Write(seed)
+	}
+	s := b.String()
+	if len(s) > targetBytes {
+		if cut := strings.LastIndexByte(s[:targetBytes], '\n'); cut > 0 {
+			s = s[:cut+1]
+		} else {
+			s = s[:targetBytes]
+		}
+	}
+	return []byte(s)
 }
 
 func fatal(format string, args ...any) {
