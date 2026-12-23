@@ -2,13 +2,43 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main]
+    paths:
+      - 'cmd/**'
+      - 'internal/**'
+      - 'skills/**'
+      - 'packaging/**'
+      - 'scripts/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'Makefile'
+      - 'docs/mermaid-gallery.md'
+      - '.github/workflows/ci.yml'
   pull_request:
+    paths:
+      - 'cmd/**'
+      - 'internal/**'
+      - 'skills/**'
+      - 'packaging/**'
+      - 'scripts/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'Makefile'
+      - 'docs/mermaid-gallery.md'
+      - '.github/workflows/ci.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
     name: Core Unit Tests
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v5
@@ -22,6 +52,7 @@ jobs:
   build-linux:
     name: Build Linux (Wayland + X11)
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v5
@@ -44,6 +75,7 @@ jobs:
   build-macos:
     name: Build macOS (arm64 + Cocoa NSMenu)
     runs-on: macos-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v5
@@ -58,6 +90,7 @@ jobs:
   build-windows:
     name: Build Windows (amd64 + arm64)
     runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v5
