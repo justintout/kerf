@@ -175,15 +175,15 @@ kbd {
 
 .skip-link:focus { top: 12px; }
 
-.mobile-brand {
-  display: none;
+.desk-brand {
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   font: 750 0.88rem/1 var(--font-mono);
   color: var(--fg-heading);
 }
 
-.mobile-brand img { border-radius: 4px; }
+.desk-brand img { border-radius: 4px; }
 
 /* ================================================================
    THE CARPENTER'S DESK (underneath the kerf app window!)
@@ -197,7 +197,7 @@ kbd {
   padding: 16px 20px 18px;
 }
 
-/* Top desk ruler / cheeky mat label */
+/* Top desk bar */
 .desk-topbar {
   display: flex;
   align-items: center;
@@ -214,15 +214,6 @@ kbd {
   display: flex;
   align-items: center;
   gap: 10px;
-}
-
-.mat-stamp {
-  padding: 3px 8px;
-  border: 1px dashed var(--border);
-  border-radius: 4px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  font-size: 0.68rem;
 }
 
 .desk-topbar-right {
@@ -1586,8 +1577,7 @@ body.doc-body {
     border-bottom: 1px solid var(--border);
     gap: 8px;
   }
-  .mobile-brand { display: inline-flex; }
-  .mat-stamp, .hide-sm { display: none; }
+  .hide-sm { display: none; }
   .desk-topbar-right { gap: 6px; }
   .desk-link-btn, .desk-dl-pill {
     min-height: 32px;
