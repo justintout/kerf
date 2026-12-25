@@ -5,11 +5,16 @@ VERSION="${VERSION:-$(date -u +%Y.%-m.0)}"
 BUILD_NUMBER="${BUILD_NUMBER:-$(git rev-list --count HEAD 2>/dev/null || echo 1)}"
 OUT_DIR="${OUT_DIR:-dist}"
 APP_BUNDLE="${OUT_DIR}/Kerf.app"
+MIN_MACOS="${MACOSX_DEPLOYMENT_TARGET:-13.0}"
 
 mkdir -p "${APP_BUNDLE}/Contents/MacOS" "${APP_BUNDLE}/Contents/Resources"
 
-echo "Building optimized macOS binary (kerf ${VERSION}, build ${BUILD_NUMBER})..."
-CGO_ENABLED=1 go build \
+echo "Building optimized macOS binary (kerf ${VERSION}, build ${BUILD_NUMBER}, macOS >= ${MIN_MACOS})..."
+MACOSX_DEPLOYMENT_TARGET="${MIN_MACOS}" \
+CGO_ENABLED=1 \
+CGO_CFLAGS="${CGO_CFLAGS:+${CGO_CFLAGS} }-mmacosx-version-min=${MIN_MACOS}" \
+CGO_LDFLAGS="${CGO_LDFLAGS:+${CGO_LDFLAGS} }-mmacosx-version-min=${MIN_MACOS}" \
+go build \
   -trimpath \
   -ldflags="-s -w -X github.com/justintout/kerf/internal/cli.Version=${VERSION}" \
   -o "${APP_BUNDLE}/Contents/MacOS/kerf" \
