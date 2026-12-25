@@ -152,6 +152,9 @@ jobs:
         env:
           VERSION: ${{ needs.guard.outputs.version }}
           BUILD_NUMBER: ${{ needs.guard.outputs.build_number }}
+          MACOSX_DEPLOYMENT_TARGET: "13.0"
+          CGO_CFLAGS: "-mmacosx-version-min=13.0"
+          CGO_LDFLAGS: "-mmacosx-version-min=13.0"
         run: |
           mkdir -p dist/Kerf.app/Contents/MacOS dist/Kerf.app/Contents/Resources artifacts
 
@@ -168,6 +171,14 @@ jobs:
 
           lipo -create -output dist/Kerf.app/Contents/MacOS/kerf dist/kerf-arm64 dist/kerf-amd64
           chmod +x dist/Kerf.app/Contents/MacOS/kerf
+
+          # Fail the release if either universal slice drifted above the deployment target.
+          minos_values="$(otool -l dist/Kerf.app/Contents/MacOS/kerf | awk '/minos / { print $2 }')"
+          expected_minos="$(printf '%s\n%s' "${MACOSX_DEPLOYMENT_TARGET}" "${MACOSX_DEPLOYMENT_TARGET}")"
+          if [ "${minos_values}" != "${expected_minos}" ]; then
+            echo "::error::Unexpected Mach-O minos values (expected 2x ${MACOSX_DEPLOYMENT_TARGET}): ${minos_values}"
+            exit 1
+          fi
 
           sed -e "s/__VERSION__/${VERSION}/g" -e "s/__BUILD__/${BUILD_NUMBER}/g" \
             packaging/macos/Info.plist > dist/Kerf.app/Contents/Info.plist
