@@ -1,9 +1,12 @@
 package ui
 
 import (
+	"encoding/json"
 	"fmt"
 	"image"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,6 +24,7 @@ import (
 	"github.com/justintout/kerf/internal/doc"
 	"github.com/justintout/kerf/internal/ipc"
 	"github.com/justintout/kerf/internal/platform"
+	"github.com/justintout/kerf/internal/update"
 )
 
 type uiHarness struct {
@@ -845,5 +849,92 @@ func TestCodeBlockHorizontalScrollAndWrapToggle(t *testing.T) {
 	}
 	if h.app.docSel.HasSelection() {
 		t.Fatalf("expected interacting with horizontal scrollbar not to start a text selection")
+	}
+}
+
+func TestOpenURLAndUpdateModals(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/remote.md":
+			_, _ = w.Write([]byte("# Remote Title\n\n## Section Two\n\nFetched from HTTP.\n"))
+		case "/repos/justintout/kerf/releases/latest":
+			_ = json.NewEncoder(w).Encode(update.Release{
+				TagName: "v2099.1.1",
+				Name:    "Kerf 2099.1.1",
+				Body:    "## Release Notes\n\n- Remote URL support\n- In-app updater\n",
+				HTMLURL: "https://github.com/justintout/kerf/releases/tag/v2099.1.1",
+				Assets: []update.Asset{
+					{Name: "kerf-2099.1.1-linux-amd64.tar.gz", URL: "https://example.com/a.tar.gz", Size: 4096},
+				},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	ws := doc.NewWorkspace()
+	h := newTestHarness(ws, LaunchOptions{})
+	h.app.updateClient = &update.Client{
+		HTTPClient: srv.Client(),
+		APIBase:    srv.URL,
+		Owner:      "justintout",
+		Repo:       "kerf",
+		GOOS:       "linux",
+		GOARCH:     "amd64",
+	}
+	h.frame(1020, 760, 1)
+
+	// 1. Open URL modal via Cmd/Ctrl+L, reject invalid URL, then submit valid URL.
+	h.pressKey("L", key.ModShortcut, 1020, 760)
+	if !h.app.urlModalOpen {
+		t.Fatal("expected Open URL modal to open on ModShortcut+L")
+	}
+	h.frame(420, 280, 1)
+	h.app.urlInput.SetText("not-a-url")
+	h.app.submitURLModal()
+	if h.app.urlModalErr == "" || !h.app.urlModalOpen {
+		t.Fatalf("expected validation error on invalid URL, err=%q open=%v", h.app.urlModalErr, h.app.urlModalOpen)
+	}
+
+	h.app.urlInput.SetText(srv.URL + "/remote.md#section-two")
+	h.app.submitURLModal()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		h.frame(1020, 760, 1)
+		if !h.app.urlModalOpen && h.app.ws.ActiveDoc() != nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	d := h.app.ws.ActiveDoc()
+	if d == nil || d.SourceURL != srv.URL+"/remote.md" || d.DisplayName() != "remote.md" {
+		t.Fatalf("expected remote document opened, got %+v", d)
+	}
+
+	// 2. Open Update modal, wait for async check result, render at narrow & desktop sizes, open release notes.
+	h.app.dispatchAction(platform.MenuEvent{Action: platform.ActionCheckUpdates})
+	if !h.app.updateModalOpen() {
+		t.Fatal("expected Update modal to open")
+	}
+	deadline = time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		h.frame(420, 280, 1)
+		h.frame(1020, 760, 1)
+		if h.app.updateModal.phase == updateAvailable {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if h.app.updateModal.phase != updateAvailable || h.app.updateModal.check.LatestVersion != "2099.1.1" {
+		t.Fatalf("expected updateAvailable for 2099.1.1, got phase=%v check=%+v", h.app.updateModal.phase, h.app.updateModal.check)
+	}
+
+	h.app.openReleaseNotesTab()
+	if h.app.updateModalOpen() {
+		t.Fatal("expected opening release notes to close update modal")
+	}
+	if notes := h.app.ws.ActiveDoc(); notes == nil || !strings.Contains(notes.Buffer.String(), "In-app updater") {
+		t.Fatalf("expected release notes tab to open, got %+v", notes)
 	}
 }

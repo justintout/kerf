@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"github.com/justintout/kerf/internal/ipc"
 	"github.com/justintout/kerf/internal/platform"
 	"github.com/justintout/kerf/internal/ui"
+	"github.com/justintout/kerf/internal/update"
 	"github.com/justintout/kerf/skills"
 )
 
@@ -47,6 +49,15 @@ func main() {
 		fmt.Print(skills.Kerf)
 		return
 	}
+	if opts.RunUpdate {
+		if err := runUpdateCLI(opts.CheckUpdateOnly); err != nil {
+			fmt.Fprintf(os.Stderr, "kerf update: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
+
+	go update.CleanupStaleFiles()
 
 	// Normalize WSL/POSIX paths on Windows (no-op on macOS/Linux).
 	opts.ConfigPath = platform.NormalizePath(opts.ConfigPath)
@@ -70,6 +81,13 @@ func main() {
 	for _, in := range opts.Inputs {
 		if in == "-" {
 			wantStdin = true
+		} else if doc.IsRemoteURL(in) {
+			if opts.Anchor == "" {
+				if _, frag, err := doc.NormalizeRemoteURL(in); err == nil && frag != "" {
+					opts.Anchor = "#" + frag
+				}
+			}
+			fileInputs = append(fileInputs, in)
 		} else {
 			fileInputs = append(fileInputs, platform.NormalizePath(in))
 		}
@@ -91,6 +109,10 @@ func main() {
 		}
 		absPaths := make([]string, 0, len(fileInputs))
 		for _, p := range fileInputs {
+			if doc.IsRemoteURL(p) {
+				absPaths = append(absPaths, p)
+				continue
+			}
 			if abs, err := filepath.Abs(p); err == nil {
 				absPaths = append(absPaths, abs)
 			} else {
@@ -215,6 +237,65 @@ func runWindow(cfg config.Config, ws *doc.Workspace, launchOpts ui.LaunchOptions
 			mgr.OpenURL(ue.URL)
 		}
 	}
+}
+
+func runUpdateCLI(checkOnly bool) error {
+	ctx := context.Background()
+	client := update.DefaultClient()
+	res, err := client.Check(ctx, cli.Version)
+	if err != nil {
+		return err
+	}
+
+	if checkOnly {
+		switch {
+		case res.IsDev:
+			fmt.Printf("kerf %s (latest release: v%s)\n", cli.Version, res.LatestVersion)
+			fmt.Printf("Run 'kerf update' to install v%s.\n", res.LatestVersion)
+		case res.UpdateAvailable:
+			fmt.Printf("Update available: v%s -> v%s\n", res.CurrentVersion, res.LatestVersion)
+			if res.Release.HTMLURL != "" {
+				fmt.Printf("Release: %s\n", res.Release.HTMLURL)
+			}
+			fmt.Println("Run 'kerf update' to install.")
+		default:
+			fmt.Printf("kerf v%s is up to date.\n", res.CurrentVersion)
+		}
+		return nil
+	}
+
+	if !res.UpdateAvailable {
+		fmt.Printf("kerf v%s is already up to date.\n", res.CurrentVersion)
+		return nil
+	}
+	if res.Asset == nil {
+		return fmt.Errorf("no prebuilt asset for this platform; download manually from %s", res.Release.HTMLURL)
+	}
+
+	fmt.Printf("Updating kerf (%s -> v%s) using %s...\n", cli.Version, res.LatestVersion, res.Asset.Name)
+	lastStage := ""
+	inst, err := client.Install(ctx, res, func(p update.Progress) {
+		if p.Stage != lastStage && p.Stage != "" && p.Stage != "done" {
+			lastStage = p.Stage
+			switch p.Stage {
+			case "downloading":
+				fmt.Println("Downloading release asset...")
+			case "verifying":
+				fmt.Println("Verifying SHA-256 checksum...")
+			case "installing":
+				fmt.Println("Installing update...")
+			}
+		}
+	})
+	if err != nil {
+		return err
+	}
+	if inst.Canceled {
+		fmt.Println("Update canceled.")
+		return nil
+	}
+	fmt.Printf("Updated kerf to v%s (%s).\n", inst.NewVersion, inst.TargetPath)
+	return nil
 }
 
 func stdinHasPipe() bool {

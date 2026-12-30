@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"bytes"
 	"fmt"
 	"image"
 	"image/draw"
@@ -8,10 +9,10 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -203,21 +204,15 @@ func (a *gifAnim) frameAt(now time.Time) (paint.ImageOp, time.Time) {
 	return a.curOp, nextAt
 }
 
-func decodeImageFile(path string) (*cachedImage, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-
+func decodeImageReader(r io.ReadSeeker) (*cachedImage, error) {
 	var hdr [6]byte
-	n, _ := io.ReadFull(f, hdr[:])
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
+	n, _ := io.ReadFull(r, hdr[:])
+	if _, err := r.Seek(0, io.SeekStart); err != nil {
 		return nil, err
 	}
 
 	if n == 6 && (string(hdr[:]) == "GIF87a" || string(hdr[:]) == "GIF89a") {
-		g, err := gif.DecodeAll(f)
+		g, err := gif.DecodeAll(r)
 		if err != nil {
 			return nil, err
 		}
@@ -242,7 +237,7 @@ func decodeImageFile(path string) (*cachedImage, error) {
 		}, nil
 	}
 
-	img, _, err := image.Decode(f)
+	img, _, err := image.Decode(r)
 	if err != nil {
 		return nil, err
 	}
@@ -252,7 +247,42 @@ func decodeImageFile(path string) (*cachedImage, error) {
 	}, nil
 }
 
-// ImageCache decodes local PNG/JPEG/GIF/WebP files asynchronously so Frame 1 never blocks.
+func decodeImageFile(path string) (*cachedImage, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return decodeImageReader(f)
+}
+
+const maxRemoteImageBytes = 16 << 20 // 16 MiB
+
+func decodeImageURL(rawURL string) (*cachedImage, error) {
+	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "kerf")
+	resp, err := doc.RemoteHTTPClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("HTTP %s", resp.Status)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxRemoteImageBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxRemoteImageBytes {
+		return nil, fmt.Errorf("image exceeds %d MB limit", maxRemoteImageBytes>>20)
+	}
+	return decodeImageReader(bytes.NewReader(data))
+}
+
+// ImageCache decodes local and remote PNG/JPEG/GIF/WebP files asynchronously so Frame 1 never blocks.
 type ImageCache struct {
 	mu      sync.RWMutex
 	entries map[string]*cachedImage
@@ -267,34 +297,43 @@ func newImageCache(onReady func()) *ImageCache {
 }
 
 func (c *ImageCache) Get(baseDir, src string) *cachedImage {
-	if strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://") {
-		return &cachedImage{err: fmt.Errorf("remote image (%s)", src)}
+	isRemote := doc.IsRemoteURL(src)
+	key := src
+	if !isRemote {
+		full := platform.NormalizePath(src)
+		if !filepath.IsAbs(full) && baseDir != "" {
+			full = filepath.Join(baseDir, full)
+		}
+		key = filepath.Clean(full)
 	}
-	full := platform.NormalizePath(src)
-	if !filepath.IsAbs(full) && baseDir != "" {
-		full = filepath.Join(baseDir, full)
-	}
-	full = filepath.Clean(full)
 
 	c.mu.RLock()
-	if ent, ok := c.entries[full]; ok {
+	if ent, ok := c.entries[key]; ok {
 		c.mu.RUnlock()
 		return ent
 	}
 	c.mu.RUnlock()
 
 	c.mu.Lock()
-	if ent, ok := c.entries[full]; ok {
+	if ent, ok := c.entries[key]; ok {
 		c.mu.Unlock()
 		return ent
 	}
 	ent := &cachedImage{loading: true}
-	c.entries[full] = ent
+	c.entries[key] = ent
 	c.mu.Unlock()
 
 	go func() {
-		decoded, err := decodeImageFile(full)
-		c.finish(full, decoded, err)
+		var (
+			decoded *cachedImage
+			err     error
+		)
+		if isRemote {
+			decoded, err = decodeImageURL(key)
+		} else {
+			decoded, err = decodeImageFile(key)
+		}
+		c.finish(key, decoded, err)
 	}()
 
 	return ent
@@ -319,9 +358,16 @@ func layoutImageBlock(
 	th config.Theme,
 	cache *ImageCache,
 	baseDir string,
+	sourceURL string,
 	blk doc.Block,
 ) layout.Dimensions {
-	ent := cache.Get(baseDir, blk.ImageSrc)
+	imgSrc := blk.ImageSrc
+	if sourceURL != "" && !doc.IsRemoteURL(imgSrc) {
+		if resolved, _, err := doc.ResolveRelativeURL(sourceURL, imgSrc); err == nil {
+			imgSrc = resolved
+		}
+	}
+	ent := cache.Get(baseDir, imgSrc)
 	maxW := gtx.Constraints.Max.X
 	radius := gtx.Dp(6)
 

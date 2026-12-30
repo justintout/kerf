@@ -178,11 +178,12 @@ type OutlineItem struct {
 
 // Document holds both the raw source Buffer and the parsed, source-mapped Block IR.
 type Document struct {
-	ID        string // Unique tab identifier (cleaned absolute path or virtual ID)
-	Path      string // Filesystem path (empty for stdin / virtual docs)
+	ID        string // Unique tab identifier (cleaned absolute path, remote URL, or virtual ID)
+	Path      string // Filesystem path (empty for remote URLs / stdin / virtual docs)
+	SourceURL string // Canonical HTTP(S) URL for remotely fetched documents
 	BaseDir   string // Directory used to resolve relative links and local images
 	Title     string // Display tab title
-	IsVirtual bool   // True for stdin or welcome screen
+	IsVirtual bool   // True for stdin, remote URLs, or welcome screen (not backed by a local file)
 	Dirty     bool   // True when edited in memory and not yet saved to disk
 	Revision  uint64 // Monotonic counter incremented on edits/saves/reloads
 	Buffer    *Buffer

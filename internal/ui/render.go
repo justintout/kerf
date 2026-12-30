@@ -164,7 +164,7 @@ func (a *App) layoutBlock(gtx layout.Context, d *doc.Document, blk doc.Block, or
 		})
 
 	case doc.BlockImage:
-		return layoutImageBlock(gtx, a.fonts, th, a.images, d.BaseDir, blk)
+		return layoutImageBlock(gtx, a.fonts, th, a.images, d.BaseDir, d.SourceURL, blk)
 	}
 	return layout.Dimensions{}
 }

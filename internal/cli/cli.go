@@ -42,6 +42,8 @@ type Options struct {
 	ShowVersion        bool
 	PrintDefaultConfig bool
 	PrintSkill         bool
+	RunUpdate          bool
+	CheckUpdateOnly    bool
 }
 
 // OptionalBool tracks whether a boolean CLI flag was explicitly provided.
@@ -81,6 +83,28 @@ func Parse(args []string, errOut io.Writer) (Options, error) {
 	var opts Options
 	if len(args) == 1 && args[0] == "skill" {
 		opts.PrintSkill = true
+		return opts, nil
+	}
+	if len(args) >= 1 && args[0] == "update" {
+		ufs := flag.NewFlagSet("kerf update", flag.ContinueOnError)
+		if errOut != nil {
+			ufs.SetOutput(errOut)
+		}
+		var showHelp bool
+		ufs.BoolVar(&opts.CheckUpdateOnly, "check", false, "Check for a newer release without installing")
+		ufs.BoolVar(&showHelp, "help", false, "Show CLI usage")
+		ufs.BoolVar(&showHelp, "h", false, "Show CLI usage")
+		if err := ufs.Parse(args[1:]); err != nil {
+			return opts, err
+		}
+		if showHelp {
+			opts.ShowHelp = true
+			return opts, nil
+		}
+		if ufs.NArg() > 0 {
+			return opts, fmt.Errorf("unexpected arguments to update: %s", strings.Join(ufs.Args(), " "))
+		}
+		opts.RunUpdate = true
 		return opts, nil
 	}
 	fs := flag.NewFlagSet("kerf", flag.ContinueOnError)
@@ -230,8 +254,8 @@ func BuildSchema() Schema {
 		Name:        "kerf",
 		Version:     Version,
 		Description: "Instant, GPU-accelerated, OS-agnostic Markdown viewer built in Go (Gio). Designed for humans and AI agents.",
-		Usage:       "kerf [flags] [file.md | directory | - ...]  |  kerf skill",
-		Positionals: "Zero or more markdown files, directories (auto-indexed in file drawer), or '-' to read markdown from stdin.",
+		Usage:       "kerf [flags] [file.md | directory | url | - ...]  |  kerf update [--check]  |  kerf skill",
+		Positionals: "Zero or more markdown files, directories (auto-indexed in file drawer), HTTP(S) URLs to markdown files, or '-' to read markdown from stdin.",
 		Flags: []FlagSchema{
 			{Name: "--mode", Type: "enum", Default: "styled", Values: []string{"styled", "raw", "split"}, Description: "Initial document rendering mode"},
 			{Name: "--chrome", Type: "enum", Default: "full", Values: []string{"full", "minimal", "zen"}, Description: "Window chrome density (minimal/zen ideal for agent popups)"},
@@ -260,6 +284,7 @@ func BuildSchema() Schema {
 		},
 		Examples: []ExampleSchema{
 			{Command: "kerf README.md", Purpose: "Open a single markdown file instantly"},
+			{Command: "kerf https://raw.githubusercontent.com/justintout/kerf/main/README.md", Purpose: "Open a remote markdown file directly from an HTTP(S) URL"},
 			{Command: "kerf plan.md spec.md notes.md", Purpose: "Open multiple markdown files as tabs"},
 			{Command: "kerf ./docs/", Purpose: "Open a directory with the file drawer populated"},
 			{Command: "cat report.md | kerf - --title=\"Test Report\" --chrome=minimal --quit-on-esc", Purpose: "Pop a focused ephemeral report view from stdin"},
@@ -267,6 +292,8 @@ func BuildSchema() Schema {
 			{Command: "kerf plan.md --review --review-out=/tmp/review.json", Purpose: "Human-in-the-loop agent review returning structured JSON decision + inline line-anchored comments"},
 			{Command: "kerf plan.md --watch --mode=split --anchor=#architecture", Purpose: "Live-watch a file being edited by an agent in split view"},
 			{Command: "kerf summary.md --reuse --topmost --width=760 --height=620", Purpose: "Pop into an existing window in ~15ms or launch a compact floating window"},
+			{Command: "kerf update --check", Purpose: "Check GitHub Releases for a newer version of kerf"},
+			{Command: "kerf update", Purpose: "Download, verify, and install the latest kerf release from GitHub"},
 			{Command: "kerf skill", Purpose: "Print the bundled SKILL.md for coding agents"},
 		},
 	}

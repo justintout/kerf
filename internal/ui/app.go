@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"image"
 	"io"
@@ -26,6 +27,7 @@ import (
 	"github.com/justintout/kerf/internal/highlight"
 	"github.com/justintout/kerf/internal/ipc"
 	"github.com/justintout/kerf/internal/platform"
+	"github.com/justintout/kerf/internal/update"
 	"github.com/justintout/kerf/internal/watch"
 )
 
@@ -91,6 +93,7 @@ type App struct {
 	btnModeSplit     widget.Clickable
 	btnWelcomeFile   widget.Clickable
 	btnWelcomeFolder widget.Clickable
+	btnWelcomeURL    widget.Clickable
 
 	// Dynamic clickable slices (stable heap pointers so Gio event.Op tags never move)
 	tabClicks       []*widget.Clickable
@@ -133,6 +136,20 @@ type App struct {
 	helpBackdrop widget.Clickable
 	helpCloseBtn widget.Clickable
 	helpCardTag  int
+
+	urlModalOpen      bool
+	urlModalNeedFocus bool
+	urlModalLoading   bool
+	urlModalErr       string
+	urlModalCancel    context.CancelFunc
+	urlInput          widget.Editor
+	urlBackdrop       widget.Clickable
+	urlOpenBtn        widget.Clickable
+	urlCancelBtn      widget.Clickable
+	urlCardTag        int
+
+	updateClient *update.Client
+	updateModal  *updateModalState
 
 	// Misc runtime feedback
 	statusNotice       string
@@ -182,6 +199,7 @@ func NewApp(cfg config.Config, ws *doc.Workspace, opts LaunchOptions) *App {
 		follow:          opts.Follow,
 		actions:         make(chan func(), 64),
 		lastSyncedBlock: -1,
+		updateClient:    update.DefaultClient(),
 	}
 	a.styledList.Axis = layout.Vertical
 	a.tabList.Axis = layout.Horizontal
@@ -404,7 +422,8 @@ func (a *App) OpenURL(u *url.URL) {
 	// Dispatch off the main goroutine so Window.Invalidate never runs re-entrantly
 	// inside Gio's global event callback.
 	go a.post(func() {
-		if uCopy.Scheme == "file" || uCopy.Scheme == "" {
+		switch strings.ToLower(uCopy.Scheme) {
+		case "file", "":
 			p := uCopy.Path
 			if unesc, err := url.PathUnescape(p); err == nil {
 				p = unesc
@@ -412,6 +431,8 @@ func (a *App) OpenURL(u *url.URL) {
 			if p != "" {
 				a.openFileTab(p)
 			}
+		case "http", "https":
+			a.openURLTab(uCopy.String(), uCopy.Fragment, 0)
 		}
 	})
 }
@@ -431,6 +452,10 @@ func (a *App) dispatchAction(ev platform.MenuEvent) {
 		a.promptOpenFiles()
 	case platform.ActionOpenFolder:
 		a.promptOpenFolder()
+	case platform.ActionOpenURL:
+		a.openURLModal()
+	case platform.ActionCheckUpdates:
+		a.openUpdateModal()
 	case platform.ActionOpenConfig:
 		a.openConfigInEditor()
 	case platform.ActionCloseTab:
@@ -636,11 +661,24 @@ func (a *App) applyIPCRequest(req ipc.OpenRequest) {
 		a.cfg.Behavior.Watch = *req.Watch
 	}
 	if len(req.Paths) > 0 {
-		if err := a.ws.OpenInputs(req.Paths); err == nil {
-			if len(a.ws.Files) > 0 {
-				a.showFiles = true
+		var localPaths, remoteURLs []string
+		for _, p := range req.Paths {
+			if doc.IsRemoteURL(p) {
+				remoteURLs = append(remoteURLs, p)
+			} else {
+				localPaths = append(localPaths, p)
 			}
-			a.watchActivePaths()
+		}
+		if len(localPaths) > 0 {
+			if err := a.ws.OpenInputs(localPaths); err == nil {
+				if len(a.ws.Files) > 0 {
+					a.showFiles = true
+				}
+				a.watchActivePaths()
+			}
+		}
+		for _, u := range remoteURLs {
+			a.openURLTab(u, req.Anchor, req.Line)
 		}
 	}
 	if req.StdinContent != "" {
@@ -694,6 +732,10 @@ func (a *App) layout(gtx layout.Context) {
 	if a.btnWelcomeFolder.Clicked(gtx) {
 		a.closePopovers()
 		a.promptOpenFolder()
+	}
+	if a.btnWelcomeURL.Clicked(gtx) {
+		a.closePopovers()
+		a.openURLModal()
 	}
 	if a.btnFiles.Clicked(gtx) {
 		a.closePopovers()
@@ -809,6 +851,12 @@ func (a *App) layout(gtx layout.Context) {
 	if a.helpOpen {
 		a.layoutHelpOverlay(gtx)
 	}
+	if a.urlModalOpen {
+		a.layoutURLModalOverlay(gtx)
+	}
+	if a.updateModalOpen() {
+		a.layoutUpdateModalOverlay(gtx)
+	}
 	a.layoutTabDragOverlay(gtx)
 
 	// Register root pass-through tab drag monitor and press monitor AFTER all chrome & overlays.
@@ -849,6 +897,17 @@ func (a *App) handleLink(target string) {
 		if a.cfg.Behavior.OpenLinksExt {
 			openExternalURL(target)
 			a.notify("Opened link")
+		}
+		return
+	}
+	if d := a.ws.ActiveDoc(); d != nil && d.SourceURL != "" {
+		if resolved, frag, err := doc.ResolveRelativeURL(d.SourceURL, target); err == nil {
+			if doc.IsMarkdownURL(resolved) {
+				a.openURLTab(resolved, frag, 0)
+			} else if a.cfg.Behavior.OpenLinksExt {
+				openExternalURL(resolved)
+				a.notify("Opened link")
+			}
 		}
 		return
 	}
@@ -1014,14 +1073,42 @@ func (a *App) cycleTab(delta int) {
 
 func (a *App) reloadActiveDoc() {
 	d := a.ws.ActiveDoc()
-	if d == nil || d.Path == "" {
+	if d == nil {
 		return
 	}
-	if _, ok, err := a.ws.ReloadFile(d.Path); err == nil && ok {
-		a.rawDocID = ""
-		a.refreshSearch()
-		a.updateWindowTitle("")
-		a.notify("Reloaded " + d.DisplayName())
+	if d.Path != "" {
+		if _, ok, err := a.ws.ReloadFile(d.Path); err == nil && ok {
+			a.rawDocID = ""
+			a.refreshSearch()
+			a.updateWindowTitle("")
+			a.notify("Reloaded " + d.DisplayName())
+		}
+		return
+	}
+	if d.SourceURL != "" {
+		sourceURL := d.SourceURL
+		name := d.DisplayName()
+		a.notify("Reloading " + name + "…")
+		go func() {
+			updated, _, err := doc.FetchURL(context.Background(), sourceURL)
+			a.post(func() {
+				if err != nil {
+					a.notify("Reload failed: " + err.Error())
+					return
+				}
+				for i, tab := range a.ws.Tabs {
+					if tab.SourceURL == sourceURL {
+						updated.Revision = tab.Revision + 1
+						a.ws.Tabs[i] = updated
+						break
+					}
+				}
+				a.rawDocID = ""
+				a.refreshSearch()
+				a.updateWindowTitle("")
+				a.notify("Reloaded " + updated.DisplayName())
+			})
+		}()
 	}
 }
 

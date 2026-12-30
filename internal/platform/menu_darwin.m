@@ -48,6 +48,7 @@ void installMacMenuBar(const char **themes, int themeCount) {
         [menubar addItem:appItem];
         NSMenu *appMenu = [[NSMenu alloc] initWithTitle:@"Kerf"];
         addActionItem(appMenu, @"Settings (config.toml)…", @",", NSEventModifierFlagCommand, 3, nil);
+        addActionItem(appMenu, @"Check for Updates…", @"", 0, 24, nil);
         addActionItem(appMenu, @"Install CLI Command…", @"", 0, 21, nil);
         [appMenu addItem:[NSMenuItem separatorItem]];
         [appMenu addItemWithTitle:@"Hide Kerf" action:@selector(hide:) keyEquivalent:@"h"];
@@ -62,6 +63,7 @@ void installMacMenuBar(const char **themes, int themeCount) {
         addActionItem(fileMenu, @"New Window", @"n", NSEventModifierFlagCommand, 22, nil);
         addActionItem(fileMenu, @"Open File…", @"o", NSEventModifierFlagCommand, 1, nil);
         addActionItem(fileMenu, @"Open Folder…", @"o", NSEventModifierFlagCommand | NSEventModifierFlagShift, 2, nil);
+        addActionItem(fileMenu, @"Open URL…", @"l", NSEventModifierFlagCommand, 23, nil);
         [fileMenu addItem:[NSMenuItem separatorItem]];
         addActionItem(fileMenu, @"Save", @"s", NSEventModifierFlagCommand, 19, nil);
         addActionItem(fileMenu, @"Save As…", @"s", NSEventModifierFlagCommand | NSEventModifierFlagShift, 20, nil);
