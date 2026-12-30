@@ -23,6 +23,37 @@ func (a *App) handleKeys(gtx layout.Context) {
 		}
 		return
 	}
+	if a.urlModalOpen {
+		for {
+			ev, ok := gtx.Event(
+				key.Filter{Name: key.NameEscape},
+				key.Filter{Name: "L", Required: key.ModShortcut},
+			)
+			if !ok {
+				break
+			}
+			ke, ok := ev.(key.Event)
+			if !ok || ke.State != key.Press {
+				continue
+			}
+			if ke.Name == key.NameEscape || ke.Name == "L" {
+				a.closeURLModal()
+			}
+		}
+		return
+	}
+	if a.updateModalOpen() {
+		for {
+			ev, ok := gtx.Event(key.Filter{Name: key.NameEscape})
+			if !ok {
+				break
+			}
+			if ke, ok := ev.(key.Event); ok && ke.State == key.Press {
+				a.closeUpdateModal()
+			}
+		}
+		return
+	}
 	if a.paletteOpen {
 		for {
 			ev, ok := gtx.Event(
@@ -79,12 +110,13 @@ func (a *App) handleKeys(gtx layout.Context) {
 	// When the raw Markdown editor is focused (in Raw or Split view), only intercept
 	// Escape and non-editing app shortcuts so typing, Enter, arrows, and Cmd/Ctrl+A/C/V/X/Z
 	// flow straight into widget.Editor without interference.
-	if !a.helpOpen && !a.themeMenuOpen && !a.appMenuOpen && (a.mode == config.ModeRaw || a.mode == config.ModeSplit) && gtx.Focused(&a.rawEditor) {
+	if !a.helpOpen && !a.themeMenuOpen && !a.appMenuOpen && !a.urlModalOpen && !a.updateModalOpen() && (a.mode == config.ModeRaw || a.mode == config.ModeSplit) && gtx.Focused(&a.rawEditor) {
 		for {
 			ev, ok := gtx.Event(
 				key.Filter{Name: key.NameEscape},
 				key.Filter{Name: "S", Required: key.ModShortcut, Optional: key.ModShift},
 				key.Filter{Name: "O", Required: key.ModShortcut, Optional: key.ModShift},
+				key.Filter{Name: "L", Required: key.ModShortcut},
 				key.Filter{Name: "N", Required: key.ModShortcut},
 				key.Filter{Name: ",", Required: key.ModShortcut},
 				key.Filter{Name: "K", Required: key.ModShortcut},
@@ -137,6 +169,7 @@ func (a *App) handleKeys(gtx layout.Context) {
 			key.Filter{Name: "P", Required: key.ModShortcut},
 			key.Filter{Name: "F", Required: key.ModShortcut},
 			key.Filter{Name: "O", Required: key.ModShortcut, Optional: key.ModShift},
+			key.Filter{Name: "L", Required: key.ModShortcut},
 			key.Filter{Name: "N", Required: key.ModShortcut},
 			key.Filter{Name: "S", Required: key.ModShortcut, Optional: key.ModShift},
 			key.Filter{Name: ",", Required: key.ModShortcut},
@@ -266,7 +299,38 @@ func (a *App) handleKeys(gtx layout.Context) {
 		}
 
 		// 3. Command palette navigation
-		if a.paletteOpen {
+		if a.urlModalOpen {
+		for {
+			ev, ok := gtx.Event(
+				key.Filter{Name: key.NameEscape},
+				key.Filter{Name: "L", Required: key.ModShortcut},
+			)
+			if !ok {
+				break
+			}
+			ke, ok := ev.(key.Event)
+			if !ok || ke.State != key.Press {
+				continue
+			}
+			if ke.Name == key.NameEscape || ke.Name == "L" {
+				a.closeURLModal()
+			}
+		}
+		return
+	}
+	if a.updateModalOpen() {
+		for {
+			ev, ok := gtx.Event(key.Filter{Name: key.NameEscape})
+			if !ok {
+				break
+			}
+			if ke, ok := ev.(key.Event); ok && ke.State == key.Press {
+				a.closeUpdateModal()
+			}
+		}
+		return
+	}
+	if a.paletteOpen {
 			switch ke.Name {
 			case key.NameEscape:
 				a.closePalette()
@@ -450,6 +514,8 @@ func (a *App) handleShortcutKey(ke key.Event) {
 		} else {
 			a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenFiles})
 		}
+	case "L":
+		a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenURL})
 	case "N":
 		a.dispatchAction(platform.MenuEvent{Action: platform.ActionNewWindow})
 	case ",":

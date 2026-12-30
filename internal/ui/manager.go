@@ -366,6 +366,10 @@ func documentFromPayload(p ipc.TabPayload) *doc.Document {
 		title = filepath.Base(p.Path)
 	}
 	d := doc.ParseBytes(id, p.Path, title, []byte(p.Content))
+	d.SourceURL = p.SourceURL
+	if d.SourceURL != "" {
+		d.BaseDir = ""
+	}
 	d.Dirty = p.Dirty
 	d.IsVirtual = p.IsVirtual || p.Path == ""
 	return d
@@ -654,6 +658,7 @@ func (m *WindowManager) transferTabToPeerWindow(src *App, target dropTarget, tab
 		WindowID:  target.PeerWindow.WindowID,
 		ID:        tab.ID,
 		Path:      tab.Path,
+		SourceURL: tab.SourceURL,
 		Title:     tab.Title,
 		Content:   tab.Buffer.String(),
 		IsVirtual: tab.IsVirtual,

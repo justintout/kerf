@@ -124,3 +124,38 @@ func TestSkillCommand(t *testing.T) {
 		t.Fatalf("expected ./skill to be treated as path, got %+v", fileOpts)
 	}
 }
+
+func TestUpdateCommandAndURLInputs(t *testing.T) {
+	var errBuf bytes.Buffer
+	opts, err := Parse([]string{"update"}, &errBuf)
+	if err != nil {
+		t.Fatalf("Parse update failed: %v", err)
+	}
+	if !opts.RunUpdate || opts.CheckUpdateOnly {
+		t.Fatalf("expected RunUpdate=true CheckUpdateOnly=false, got %+v", opts)
+	}
+
+	checkOpts, err := Parse([]string{"update", "--check"}, &errBuf)
+	if err != nil {
+		t.Fatalf("Parse update --check failed: %v", err)
+	}
+	if !checkOpts.RunUpdate || !checkOpts.CheckUpdateOnly {
+		t.Fatalf("expected RunUpdate=true CheckUpdateOnly=true, got %+v", checkOpts)
+	}
+
+	fileOpts, err := Parse([]string{"./update"}, &errBuf)
+	if err != nil {
+		t.Fatalf("Parse ./update failed: %v", err)
+	}
+	if fileOpts.RunUpdate || len(fileOpts.Inputs) != 1 || fileOpts.Inputs[0] != "./update" {
+		t.Fatalf("expected ./update to be treated as path, got %+v", fileOpts)
+	}
+
+	urlOpts, err := Parse([]string{"https://example.com/README.md#usage", "--mode=split"}, &errBuf)
+	if err != nil {
+		t.Fatalf("Parse URL input failed: %v", err)
+	}
+	if len(urlOpts.Inputs) != 1 || urlOpts.Inputs[0] != "https://example.com/README.md#usage" || urlOpts.Mode != "split" {
+		t.Fatalf("unexpected URL parse result: %+v", urlOpts)
+	}
+}

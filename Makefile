@@ -40,7 +40,7 @@ build-macos:
 
 ## Run all core unit tests (pure Go, no display server required)
 test:
-	go test -v ./internal/cli ./internal/config ./internal/doc ./internal/highlight ./internal/ipc ./internal/mermaid ./internal/platform ./internal/watch
+	go test -v ./internal/cli ./internal/config ./internal/doc ./internal/highlight ./internal/ipc ./internal/mermaid ./internal/platform ./internal/update ./internal/watch
 
 ## Run headless UI layout, truncation, and interaction usability tests
 test-ui:

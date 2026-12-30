@@ -1,6 +1,7 @@
 package doc
 
 import (
+	"context"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -30,12 +31,18 @@ func NewWorkspace() *Workspace {
 	return &Workspace{}
 }
 
-// OpenInputs opens a list of files, directories, or virtual documents.
+// OpenInputs opens a list of files, directories, remote HTTP(S) URLs, or virtual documents.
 // If a directory is given, its markdown files are indexed into Files and
 // the first preferred file (README.md if present, else first alphabetical) is opened.
 func (w *Workspace) OpenInputs(inputs []string) error {
 	for _, raw := range inputs {
 		if raw == "" || raw == "-" {
+			continue
+		}
+		if IsRemoteURL(raw) {
+			if _, _, err := w.OpenURL(context.Background(), raw); err != nil {
+				return err
+			}
 			continue
 		}
 		abs, err := filepath.Abs(raw)
@@ -94,6 +101,68 @@ func (w *Workspace) OpenFile(path string) (*Document, error) {
 	w.Tabs = append(w.Tabs, d)
 	w.Active = len(w.Tabs) - 1
 	return d, nil
+}
+
+// OpenURL fetches and opens (or focuses if already open) a remote HTTP(S) Markdown URL.
+func (w *Workspace) OpenURL(ctx context.Context, rawURL string) (*Document, string, error) {
+	fetchURL, fragment, err := NormalizeRemoteURL(rawURL)
+	if err != nil {
+		return nil, "", err
+	}
+	for i, tab := range w.Tabs {
+		if tab.ID == fetchURL || tab.SourceURL == fetchURL {
+			w.Active = i
+			return tab, fragment, nil
+		}
+	}
+	d, frag, err := FetchURL(ctx, rawURL)
+	if err != nil {
+		return nil, "", err
+	}
+	if frag != "" {
+		fragment = frag
+	}
+	for i, tab := range w.Tabs {
+		if tab.ID == d.ID || (d.SourceURL != "" && tab.SourceURL == d.SourceURL) {
+			d.Revision = tab.Revision + 1
+			w.Tabs[i] = d
+			w.Active = i
+			return d, fragment, nil
+		}
+	}
+	w.Tabs = append(w.Tabs, d)
+	w.Active = len(w.Tabs) - 1
+	return d, fragment, nil
+}
+
+// ReloadURL re-fetches an already open remote URL document in place.
+func (w *Workspace) ReloadURL(ctx context.Context, sourceURL string) (*Document, bool, error) {
+	for i, tab := range w.Tabs {
+		if tab.SourceURL == sourceURL {
+			updated, _, err := FetchURL(ctx, sourceURL)
+			if err != nil {
+				return nil, false, err
+			}
+			updated.Revision = tab.Revision + 1
+			w.Tabs[i] = updated
+			return updated, true, nil
+		}
+	}
+	return nil, false, nil
+}
+
+// FindTabByURL returns the open document matching sourceURL (after normalization), or nil.
+func (w *Workspace) FindTabByURL(rawURL string) (*Document, int) {
+	fetchURL, _, err := NormalizeRemoteURL(rawURL)
+	if err != nil {
+		return nil, -1
+	}
+	for i, tab := range w.Tabs {
+		if tab.ID == fetchURL || tab.SourceURL == fetchURL {
+			return tab, i
+		}
+	}
+	return nil, -1
 }
 
 // OpenVirtual adds a virtual in-memory document (such as stdin or welcome doc).

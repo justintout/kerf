@@ -57,6 +57,7 @@ type TabPayload struct {
 	WindowID  string  `json:"window_id"`
 	ID        string  `json:"id"`
 	Path      string  `json:"path,omitempty"`
+	SourceURL string  `json:"source_url,omitempty"`
 	Title     string  `json:"title,omitempty"`
 	Content   string  `json:"content,omitempty"`
 	IsVirtual bool    `json:"is_virtual,omitempty"`

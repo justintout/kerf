@@ -159,6 +159,7 @@ func (d *Document) SaveAs(targetPath string) error {
 	}
 	d.ID = abs
 	d.Path = abs
+	d.SourceURL = ""
 	d.BaseDir = dir
 	d.Title = filepath.Base(abs)
 	d.IsVirtual = false

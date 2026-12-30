@@ -629,8 +629,12 @@ func (a *App) layoutStatusBar(gtx layout.Context, d *doc.Document) layout.Dimens
 	left := "No document"
 	if d != nil {
 		label := d.DisplayName()
-		if d.Path != "" && gtx.Constraints.Max.X >= gtx.Dp(680) {
-			label = d.Path
+		if gtx.Constraints.Max.X >= gtx.Dp(680) {
+			if d.Path != "" {
+				label = d.Path
+			} else if d.SourceURL != "" {
+				label = d.SourceURL
+			}
 		}
 		left = fmt.Sprintf("%s  ·  %d lines  ·  %d words  ·  %s",
 			label,
@@ -646,6 +650,8 @@ func (a *App) layoutStatusBar(gtx layout.Context, d *doc.Document) layout.Dimens
 		statusTag = "● STREAM  ·  "
 	} else if a.streamEOF {
 		statusTag = "EOF  ·  "
+	} else if d != nil && d.SourceURL != "" {
+		statusTag = "URL  ·  "
 	} else if a.cfg.Behavior.Watch {
 		statusTag = "● watch  ·  "
 	}
@@ -688,7 +694,7 @@ func (a *App) layoutWelcome(gtx layout.Context) layout.Dimensions {
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return layout.Inset{Top: unit.Dp(6)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Mono(font.Normal, font.Regular), unit.Sp(12.5), th.FgMuted, "kerf README.md  |  kerf ./docs/  |  cat plan.md | kerf -")
+						return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Mono(font.Normal, font.Regular), unit.Sp(12.5), th.FgMuted, "kerf README.md  |  kerf https://…/doc.md  |  cat plan.md | kerf -")
 					})
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -700,6 +706,11 @@ func (a *App) layoutWelcome(gtx layout.Context) layout.Dimensions {
 							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 								return layout.Inset{Left: unit.Dp(10)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 									return a.welcomeActionButton(gtx, &a.btnWelcomeFolder, "Open Folder…", modLabel()+"Shift+O", false)
+								})
+							}),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return layout.Inset{Left: unit.Dp(10)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+									return a.welcomeActionButton(gtx, &a.btnWelcomeURL, "Open URL…", modLabel()+"L", false)
 								})
 							}),
 						)

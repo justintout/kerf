@@ -15,6 +15,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"github.com/justintout/kerf/internal/config"
+	"github.com/justintout/kerf/internal/doc"
 	"github.com/justintout/kerf/internal/platform"
 )
 
@@ -26,8 +27,19 @@ type paletteItem struct {
 }
 
 func (a *App) buildPaletteItems(query string) []paletteItem {
-	q := strings.ToLower(strings.TrimSpace(query))
+	rawQuery := strings.TrimSpace(query)
+	q := strings.ToLower(rawQuery)
 	var all []paletteItem
+
+	if doc.IsRemoteURL(rawQuery) {
+		targetURL := rawQuery
+		all = append(all, paletteItem{
+			Category: "URL",
+			Label:    "Open URL: " + targetURL,
+			Shortcut: "Enter",
+			Run:      func() { a.openURLTab(targetURL, "", 0) },
+		})
+	}
 
 	add := func(cat, label, shortcut string, fn func()) {
 		if q != "" && !strings.Contains(strings.ToLower(label+" "+cat), q) {
@@ -44,6 +56,7 @@ func (a *App) buildPaletteItems(query string) []paletteItem {
 	add("File", "New Window", modLabel()+"N", func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionNewWindow}) })
 	add("File", "Open File…", modLabel()+"O", func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenFiles}) })
 	add("File", "Open Folder…", modLabel()+"Shift+O", func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenFolder}) })
+	add("File", "Open URL…", modLabel()+"L", func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenURL}) })
 	add("File", "Save Document", modLabel()+"S", func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionSave}) })
 	add("File", "Save Document As…", modLabel()+"Shift+S", func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionSaveAs}) })
 	add("Config", "Edit config.toml…", modLabel()+",", func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenConfig}) })
@@ -52,6 +65,7 @@ func (a *App) buildPaletteItems(query string) []paletteItem {
 		cliPaletteLabel = "Reinstall CLI Command (kerf on PATH)…"
 	}
 	add("Config", cliPaletteLabel, "", func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionInstallCLI}) })
+	add("App", "Check for Updates…", "", func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionCheckUpdates}) })
 	add("View", "Mode: Styled", "1", func() { a.mode = config.ModeStyled })
 	add("View", "Mode: Raw Markdown", "2", func() { a.mode = config.ModeRaw })
 	add("View", "Mode: Split (Styled + Raw)", "3", func() { a.mode = config.ModeSplit })
