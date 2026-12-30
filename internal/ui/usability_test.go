@@ -292,6 +292,37 @@ func TestInteractiveKeyboardAndPointerFlows(t *testing.T) {
 	}
 }
 
+func TestStyledTableAndMermaidUsePaneWidth(t *testing.T) {
+	ws := doc.NewWorkspace()
+	ws.OpenVirtual("wide", "wide.md", []byte("Intro\n\n"+
+		"| Left | Right |\n| --- | --- |\n| A | B |\n\n"+
+		"```mermaid\nflowchart LR\nA --> B --> C --> D --> E --> F --> G --> H\n```\n"))
+	h := newTestHarness(ws, LaunchOptions{})
+	const proseW, padding, paneW = 600, 40, 1200
+	h.app.cfg.Typography.MaxProseWidth = proseW
+	h.app.cfg.Layout.ContentPadding = padding
+
+	// Widen the pane beyond the prose limit. The diagram scales to fit its row.
+	h.frame(proseW+2*padding, 600, 1)
+	sel := h.app.docSel
+	tableX := sel.rowAtoms[1][0].rect.Min.X
+	diagramH := sel.rowHeights[2]
+	h.frame(paneW, 600, 1)
+	if got, want := sel.rowAtoms[0][0].rect.Min.X, (paneW-proseW)/2; got != want {
+		t.Errorf("prose left edge = %d, want %d", got, want)
+	}
+	if got := sel.rowHeights[2]; got <= diagramH {
+		t.Errorf("diagram did not grow with the pane: %d -> %d", diagramH, got)
+	}
+	cells := sel.rowAtoms[1]
+	if got := cells[0].rect.Min.X; got != tableX {
+		t.Errorf("first cell moved from %d to %d", tableX, got)
+	}
+	if got, want := cells[1].rect.Min.X-cells[0].rect.Min.X, (paneW-2*padding)/2; got != want {
+		t.Errorf("table column width = %d, want %d", got, want)
+	}
+}
+
 func TestStressDocumentMermaidAndReviewMode(t *testing.T) {
 	gallery, err := os.ReadFile("../../docs/mermaid-gallery.md")
 	if err != nil {

@@ -32,11 +32,11 @@ func (a *App) layoutStyledView(gtx layout.Context, d *doc.Document) layout.Dimen
 	padH := gtx.Dp(unit.Dp(cfg.Layout.ContentPadding))
 	maxProse := gtx.Dp(unit.Dp(cfg.Typography.MaxProseWidth))
 	availW := gtx.Constraints.Max.X
-	colW := min(availW-padH*2, maxProse)
-	if colW < 240 {
-		colW = max(120, availW-gtx.Dp(16))
+	contentW := availW - padH*2
+	if contentW < 240 {
+		contentW = max(120, availW-gtx.Dp(16))
 	}
-	leftPad := max(gtx.Dp(8), (availW-colW)/2)
+	proseW := min(contentW, maxProse)
 
 	matchSet := make(map[int]bool, len(a.searchMatches))
 	activeMatchBlock := -1
@@ -49,6 +49,12 @@ func (a *App) layoutStyledView(gtx layout.Context, d *doc.Document) layout.Dimen
 
 	dims := a.styledList.Layout(gtx, len(d.Blocks), func(gtx layout.Context, i int) layout.Dimensions {
 		blk := d.Blocks[i]
+		colW := proseW
+		if blk.Kind == doc.BlockTable || blk.Kind == doc.BlockMermaid {
+			colW = contentW
+		}
+		leftPad := max(gtx.Dp(8), (availW-colW)/2)
+
 		topGap := unit.Dp(6)
 		botGap := unit.Dp(8)
 		if i == 0 {
