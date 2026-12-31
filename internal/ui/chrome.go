@@ -664,17 +664,23 @@ func (a *App) layoutStatusBar(gtx layout.Context, d *doc.Document) layout.Dimens
 	}
 
 	maxRightW := gtx.Constraints.Max.X * 6 / 10
-	layout.Inset{Left: unit.Dp(10), Right: unit.Dp(10), Top: unit.Dp(3)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+	layout.Inset{Left: unit.Dp(10), Right: unit.Dp(10), Top: unit.Dp(2), Bottom: unit.Dp(2)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		gtx.Constraints.Min.Y = 0
 		return layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle, Spacing: layout.SpaceBetween}.Layout(gtx,
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 				return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Mono(font.Normal, font.Regular), unit.Sp(10.5), th.FgMuted, left)
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Left: unit.Dp(8)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return a.layoutUpdateFooterTag(gtx)
+				})
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				rgtx := gtx
 				if rgtx.Constraints.Max.X > maxRightW {
 					rgtx.Constraints.Max.X = maxRightW
 				}
-				return layout.Inset{Left: unit.Dp(12)}.Layout(rgtx, func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Left: unit.Dp(10)}.Layout(rgtx, func(gtx layout.Context) layout.Dimensions {
 					return layoutSingleLineLabel(gtx, a.fonts, a.fonts.Mono(font.Normal, font.Regular), unit.Sp(10.5), th.FgMuted, right)
 				})
 			}),
