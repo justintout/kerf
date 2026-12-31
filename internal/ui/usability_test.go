@@ -852,7 +852,7 @@ func TestCodeBlockHorizontalScrollAndWrapToggle(t *testing.T) {
 	}
 }
 
-func TestOpenURLAndUpdateModals(t *testing.T) {
+func TestOpenURLModalAndFooterUpdater(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/remote.md":
@@ -861,7 +861,6 @@ func TestOpenURLAndUpdateModals(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(update.Release{
 				TagName: "v2099.1.1",
 				Name:    "Kerf 2099.1.1",
-				Body:    "## Release Notes\n\n- Remote URL support\n- In-app updater\n",
 				HTMLURL: "https://github.com/justintout/kerf/releases/tag/v2099.1.1",
 				Assets: []update.Asset{
 					{Name: "kerf-2099.1.1-linux-amd64.tar.gz", URL: "https://example.com/a.tar.gz", Size: 4096},
@@ -912,29 +911,28 @@ func TestOpenURLAndUpdateModals(t *testing.T) {
 		t.Fatalf("expected remote document opened, got %+v", d)
 	}
 
-	// 2. Open Update modal, wait for async check result, render at narrow & desktop sizes, open release notes.
+	// 2. Check for Updates updates footer state unobtrusively without opening any modal.
 	h.app.dispatchAction(platform.MenuEvent{Action: platform.ActionCheckUpdates})
-	if !h.app.updateModalOpen() {
-		t.Fatal("expected Update modal to open")
-	}
 	deadline = time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		h.frame(420, 280, 1)
 		h.frame(1020, 760, 1)
-		if h.app.updateModal.phase == updateAvailable {
+		if h.app.updater != nil && h.app.updater.phase == updateAvailable {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if h.app.updateModal.phase != updateAvailable || h.app.updateModal.check.LatestVersion != "2099.1.1" {
-		t.Fatalf("expected updateAvailable for 2099.1.1, got phase=%v check=%+v", h.app.updateModal.phase, h.app.updateModal.check)
+	if h.app.updater == nil || h.app.updater.phase != updateAvailable || h.app.updater.check.LatestVersion != "2099.1.1" {
+		t.Fatalf("expected updateAvailable for 2099.1.1, got %+v", h.app.updater)
 	}
 
-	h.app.openReleaseNotesTab()
-	if h.app.updateModalOpen() {
-		t.Fatal("expected opening release notes to close update modal")
+	// Footer status bar stays strictly 22dp with the update tag visible.
+	gtx := h.makeContext(1020, 760, 1)
+	if dims := h.app.layoutStatusBar(gtx, d); dims.Size.Y != gtx.Dp(22) {
+		t.Fatalf("status bar height=%d, want %d", dims.Size.Y, gtx.Dp(22))
 	}
-	if notes := h.app.ws.ActiveDoc(); notes == nil || !strings.Contains(notes.Buffer.String(), "In-app updater") {
-		t.Fatalf("expected release notes tab to open, got %+v", notes)
+	gtx = h.makeContext(1020, 760, 1)
+	if tagDims := h.app.layoutUpdateFooterTag(gtx); tagDims.Size.X <= 0 || tagDims.Size.Y > gtx.Dp(18) {
+		t.Fatalf("unexpected footer update tag dimensions: %v", tagDims.Size)
 	}
 }

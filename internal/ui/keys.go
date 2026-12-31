@@ -42,18 +42,6 @@ func (a *App) handleKeys(gtx layout.Context) {
 		}
 		return
 	}
-	if a.updateModalOpen() {
-		for {
-			ev, ok := gtx.Event(key.Filter{Name: key.NameEscape})
-			if !ok {
-				break
-			}
-			if ke, ok := ev.(key.Event); ok && ke.State == key.Press {
-				a.closeUpdateModal()
-			}
-		}
-		return
-	}
 	if a.paletteOpen {
 		for {
 			ev, ok := gtx.Event(
@@ -110,7 +98,7 @@ func (a *App) handleKeys(gtx layout.Context) {
 	// When the raw Markdown editor is focused (in Raw or Split view), only intercept
 	// Escape and non-editing app shortcuts so typing, Enter, arrows, and Cmd/Ctrl+A/C/V/X/Z
 	// flow straight into widget.Editor without interference.
-	if !a.helpOpen && !a.themeMenuOpen && !a.appMenuOpen && !a.urlModalOpen && !a.updateModalOpen() && (a.mode == config.ModeRaw || a.mode == config.ModeSplit) && gtx.Focused(&a.rawEditor) {
+	if !a.helpOpen && !a.themeMenuOpen && !a.appMenuOpen && !a.urlModalOpen && (a.mode == config.ModeRaw || a.mode == config.ModeSplit) && gtx.Focused(&a.rawEditor) {
 		for {
 			ev, ok := gtx.Event(
 				key.Filter{Name: key.NameEscape},
@@ -314,18 +302,6 @@ func (a *App) handleKeys(gtx layout.Context) {
 			}
 			if ke.Name == key.NameEscape || ke.Name == "L" {
 				a.closeURLModal()
-			}
-		}
-		return
-	}
-	if a.updateModalOpen() {
-		for {
-			ev, ok := gtx.Event(key.Filter{Name: key.NameEscape})
-			if !ok {
-				break
-			}
-			if ke, ok := ev.(key.Event); ok && ke.State == key.Press {
-				a.closeUpdateModal()
 			}
 		}
 		return

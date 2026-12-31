@@ -65,7 +65,7 @@ func (a *App) buildPaletteItems(query string) []paletteItem {
 		cliPaletteLabel = "Reinstall CLI Command (kerf on PATH)…"
 	}
 	add("Config", cliPaletteLabel, "", func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionInstallCLI}) })
-	add("App", "Check for Updates…", "", func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionCheckUpdates}) })
+	add("App", "Check for Updates", "", func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionCheckUpdates}) })
 	add("View", "Mode: Styled", "1", func() { a.mode = config.ModeStyled })
 	add("View", "Mode: Raw Markdown", "2", func() { a.mode = config.ModeRaw })
 	add("View", "Mode: Split (Styled + Raw)", "3", func() { a.mode = config.ModeSplit })

@@ -149,7 +149,7 @@ type App struct {
 	urlCardTag        int
 
 	updateClient *update.Client
-	updateModal  *updateModalState
+	updater      *updateState
 
 	// Misc runtime feedback
 	statusNotice       string
@@ -345,6 +345,11 @@ func (a *App) startBackgroundServices() {
 		a.cliInstalled = installed
 	})
 
+	// 1a. Quiet background update check (release builds only; sets tiny footer tag if newer).
+	a.post(func() {
+		a.checkForUpdates(true)
+	})
+
 	// 1b. Non-blocking incremental stdin streaming (if piped)
 	if a.opts.StdinStream != nil {
 		a.startStdinStream(a.opts.StdinStream, a.opts.StdinTitle)
@@ -455,7 +460,7 @@ func (a *App) dispatchAction(ev platform.MenuEvent) {
 	case platform.ActionOpenURL:
 		a.openURLModal()
 	case platform.ActionCheckUpdates:
-		a.openUpdateModal()
+		a.checkForUpdates(false)
 	case platform.ActionOpenConfig:
 		a.openConfigInEditor()
 	case platform.ActionCloseTab:
@@ -853,9 +858,6 @@ func (a *App) layout(gtx layout.Context) {
 	}
 	if a.urlModalOpen {
 		a.layoutURLModalOverlay(gtx)
-	}
-	if a.updateModalOpen() {
-		a.layoutUpdateModalOverlay(gtx)
 	}
 	a.layoutTabDragOverlay(gtx)
 

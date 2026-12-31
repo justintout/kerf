@@ -173,7 +173,7 @@ func (a *App) buildAppMenuEntries() []menuEntry {
 		{Label: "Save As…", Shortcut: m + "Shift+S", Run: func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionSaveAs}) }},
 		{Label: "Edit config.toml…", Shortcut: m + ",", Run: func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionOpenConfig}) }},
 		{Label: cliLabel, Run: func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionInstallCLI}) }},
-		{Label: "Check for Updates…", Run: func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionCheckUpdates}) }},
+		{Label: "Check for Updates", Run: func() { a.dispatchAction(platform.MenuEvent{Action: platform.ActionCheckUpdates}) }},
 		{Divider: true},
 		{Label: "Reload Document", Shortcut: m + "R", Run: func() { a.reloadActiveDoc() }},
 		{Label: "Command Palette…", Shortcut: m + "K", Run: func() { a.openPalette() }},

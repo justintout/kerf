@@ -26,9 +26,6 @@ func (a *App) openURLModal() {
 	a.searchOpen = false
 	a.helpOpen = false
 	a.closePopovers()
-	if a.updateModal != nil {
-		a.updateModal.open = false
-	}
 }
 
 func (a *App) closeURLModal() {
